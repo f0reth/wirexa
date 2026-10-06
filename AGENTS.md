@@ -6,7 +6,7 @@ This file provides guidance to coding agents working with code in this repositor
 
 Wirexa is a desktop app (Windows-focused) for network testing: HTTP requests/collections, MQTT client, UDP send/listen, and an OpenAPI viewer.
 
-**This branch (`feat/mygo-native-ui`) rebuilds the app on [MyGo](https://github.com/egoist/mygo) using its native UI only.** The whole app is Go: the interface is written with package `github.com/egoist/mygo/ui` and drawn by MyGo on the GPU (Direct3D 11 on Windows). `main` stays on Wails v2 + SolidJS; do not port Wails-specific code back and forth.
+**This branch (`mygo-native-ui`) rebuilds the app on [MyGo](https://github.com/egoist/mygo) using its native UI only.** The whole app is Go: the interface is written with package `github.com/egoist/mygo/ui` and drawn by MyGo on the GPU (Direct3D 11 on Windows). `main` stays on Wails v2 + SolidJS; do not port Wails-specific code back and forth.
 
 Code comments and commit messages are written in Japanese — follow that convention.
 
