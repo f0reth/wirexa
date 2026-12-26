@@ -7,13 +7,26 @@
 | ID | 確かめること | 合格の条件 | 結論 |
 |---|---|---|---|
 | S1 | CI (`ubuntu-latest`) と配布 | `go test -race ./...` で `ui.NewTester` と SQLite のテストが通り、SQLite のテストがスキップされていない。lint が通る。`go tool mygo build` のインストーラーで入れたアプリが、ネットワークなしで SQLite を開ける | **合格** (2026-12-26、[CI](https://github.com/f0reth/wirexa/actions/runs/51932831458))。Ubuntu で追加のパッケージなしに lint と `go test -race ./...` が通った。SQLite のテストは、ライブラリを読めなければ落ちるように書いてある。Windows では、インストーラーで入れたアプリが、外向きの通信を遮断し、ビルド時のライブラリを消した状態で SQLite 3.53.4 を読み書きし、ウィンドウを開いて閉じられた |
-| S2 | 日本語 IME と `ui/editor` | URL 欄とエディターで変換・確定ができる。数 MB の JSON で入力が遅れない。`SetDiagnostics` で波線が出る。`ReadOnly` で大きなレスポンスを表示できる | 未確認 |
+| S2 | 日本語 IME と `ui/editor` | URL 欄とエディターで変換・確定ができる。数 MB の JSON で入力が遅れない。`SetDiagnostics` で波線が出る。`ReadOnly` で大きなレスポンスを表示できる | 自動で測れる分は良好、**実機での日本語入力は確認待ち**。詳細は下 |
 | S3 | ツリーの D&D | `ui.Tree` の行に `Drag` / `OnDragMove` / `OnDrop` を付け、「フォルダーの中へ」「行の前後へ」「最上位へ」を 1 つの操作で表せる | 未確認 |
 | S4 | 高頻度の受信 | 毎秒 500 件を、まとめて反映しながら `ui.List` に 5,000 行出しても操作が引っかからない。反映の間隔を決める | 未確認 |
 | S5 | MQTT の接続管理 | 接続 1 本分の試作が、下の並行ケースを `-race` で通る。今の実装より短く、ロックが減っている | 未確認 |
 | S6 | 終了処理 | ウィンドウを閉じる、`App.Quit()`、Ctrl+C のどれでも `App.Run` が戻る。その後の `Window.Update` で固まらない。ログオフ相当でも下書きが保存される | 未確認 |
 
 `ci.yml` の `push` に `mygo-native-ui` を足してある。`main` へマージする前に外す。`spike-windows-installer` ジョブは `spikes/` と一緒に消す。
+
+## S2 の測定結果
+
+2026-12-26、Windows、`go test -v ./spikes/editor`。描画は CPU なので目安。値は中央値。
+
+| 本文 | 開く | 1 打鍵 (描画を除く) | 1 打鍵 (描画を含む) | スクロール |
+|---|---|---|---|---|
+| 数行 | 4 ms | 1 ms 未満 | 2 ms | 1 ms 未満 |
+| 5 MB (1 要素 1 行) | 9 ms | 0.5 ms | 3 ms | 1 ms |
+| 5 MB (改行なしの 1 行) | 25 ms | 18 ms | 20 ms | 0.5 ms |
+
+- 5 MB の JSON の検証は約 11 ms。別の goroutine で行えば入力を妨げない。
+- **エディターは変換中の文字を本文 (`Buffer`) に入れる。URL 欄 (`ui.TextInput`) は確定まで値に入れない。** エディターの内容を使う自動保存や検証は、`State.Composing()` が偽になるまで待つ ([design.md](design.md#エディターと変換中の文字))。
 
 ## S3 がだめなとき
 
