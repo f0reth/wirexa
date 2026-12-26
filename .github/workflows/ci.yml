@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # mygo-native-ui は移行中だけ。main へマージする前に外す。
+    branches: [main, mygo-native-ui]
   pull_request:
     branches: [main]
 
@@ -146,3 +147,64 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report/
           retention-days: 7
+
+  # --- スパイク S1 (docs/mygo-native-ui-migration/spikes.md)。spikes/ と一緒に消す ---
+
+  spike-windows-installer:
+    name: Spike (Windows Installer)
+    if: github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - run: go test -count=1 -v ./spikes/...
+
+      - run: go tool mygo build ./spikes/hello
+
+      - name: Install, then run offline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Get-ChildItem spikes/hello/build/windows-amd64/*setup*.exe
+          $p = Start-Process $setup.FullName -ArgumentList "/S" -PassThru
+          if (-not $p.WaitForExit(120000)) { throw "installer timed out" }
+          if ($p.ExitCode -ne 0) { throw "installer: exit $($p.ExitCode)" }
+
+          $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Filter "Wirexa Spike Hello.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "installed app not found" }
+          Write-Host "installed: $($exe.FullName)"
+
+          # ビルドで使ったライブラリや通信に頼っていないことを確かめる。
+          Remove-Item -Recurse -Force spikes/hello/build
+          Get-ChildItem $env:LOCALAPPDATA, "$env:USERPROFILE/go" -Recurse -Filter "*sqlitecore*.dll" -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -ne $exe.DirectoryName } |
+            ForEach-Object { Write-Host "removing cached $($_.FullName)"; Set-ItemProperty $_.FullName IsReadOnly $false; Remove-Item -Force $_.FullName }
+          Set-NetFirewallProfile -All -Enabled True
+          New-NetFirewallRule -DisplayName "spike offline" -Direction Outbound -Program $exe.FullName -Action Block | Out-Null
+
+          $db = Join-Path $env:RUNNER_TEMP "spike.db"
+          foreach ($want in 1, 2) {
+            $p = Start-Process $exe.FullName -ArgumentList "-check", $db -PassThru
+            if (-not $p.WaitForExit(60000)) { throw "check timed out" }
+            $result = Get-Content "$db.txt"
+            Write-Host "exit $($p.ExitCode): $result"
+            if ($p.ExitCode -ne 0 -or $result -notmatch "launches=$want ") { throw "check failed" }
+          }
+
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep -Seconds 10
+          $p.Refresh()
+          if ($p.HasExited) { throw "window app exited: $($p.ExitCode)" }
+          Write-Host "window: '$($p.MainWindowTitle)'"
+          if (-not $p.MainWindowTitle) { throw "no window" }
+          $p.CloseMainWindow() | Out-Null
+          if (-not $p.WaitForExit(15000)) { throw "app did not quit" }
+          Get-ChildItem "$env:APPDATA/Wirexa Spike Hello" -Recurse | ForEach-Object { Write-Host $_.FullName }
+          if (-not (Test-Path "$env:APPDATA/Wirexa Spike Hello/spike.db")) { throw "no database in user data" }

@@ -5,3 +5,5 @@ dist-e2e
 playwright-report
 test-results
 settings.local.json
+.mygo/
+mygo_windows_*.syso
