@@ -25,6 +25,7 @@ type fakeNodes struct {
 	hold     chan struct{} // nil でなければ、変更と Request はこれを待つ
 	nodes    []domain.Node
 	saves    int // UpdateRequest が成功した回数
+	moves    int
 	mu       sync.Mutex
 }
 
@@ -98,6 +99,21 @@ func (f *fakeNodes) Delete(_ context.Context, id string) ([]domain.Node, error) 
 			gone[n.ID] = gone[n.ID] || gone[n.ParentID]
 			return gone[n.ID]
 		})
+	})
+}
+
+func (f *fakeNodes) Move(_ context.Context, id, parentID, beforeID string) ([]domain.Node, error) {
+	return f.after(func() {
+		i := f.index(id)
+		n := f.nodes[i]
+		n.ParentID = parentID
+		f.nodes = slices.Delete(f.nodes, i, i+1)
+		to := len(f.nodes)
+		if beforeID != "" {
+			to = f.index(beforeID)
+		}
+		f.nodes = slices.Insert(f.nodes, to, n)
+		f.moves++
 	})
 }
 

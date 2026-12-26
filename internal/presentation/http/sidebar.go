@@ -27,6 +27,8 @@ type Nodes interface {
 	Rename(ctx context.Context, id, name string) ([]domain.Node, error)
 	// Delete は中にあるものも消す。
 	Delete(ctx context.Context, id string) ([]domain.Node, error)
+	// Move は parentID の中の、beforeID の前へ動かす。beforeID が空なら末尾へ動かす。
+	Move(ctx context.Context, id, parentID, beforeID string) ([]domain.Node, error)
 	SetExpanded(ctx context.Context, id string, expanded bool) error
 	Request(ctx context.Context, id string) (domain.Request, error)
 	UpdateRequest(ctx context.Context, id string, req *domain.Request) ([]domain.Node, error)
@@ -45,12 +47,17 @@ type sidebar struct {
 	deleting *ui.Signal[bool]
 	doomed   *ui.Signal[domain.Node] // 削除してよいか尋ねているもの
 	list     *ui.TreeElement[domain.Node, string]
-	naming   string // これから名前を入力するもの
+	area     ui.Element // ツリーと、その下の余白
+	naming   string     // これから名前を入力するもの
+	target   *ui.Signal[hover]
+	// cancelExpand は、ドラッグ中に予約した、フォルダーを開く動きを取り消す。
+	cancelExpand func()
 }
 
 func newSidebar(sc *Screen, nodes Nodes) *sidebar {
 	return &sidebar{
 		screen: sc, nodes: nodes, tree: ui.NewSignal(newTree(nil)), selected: ui.NewSignal(""), expanded: ui.NewSet[string](),
+		target: ui.NewSignal(hover{}), cancelExpand: func() {},
 		deleting: ui.NewSignal(false), doomed: ui.NewSignal(domain.Node{}),
 	}
 }
@@ -60,17 +67,10 @@ func (b *sidebar) view() {
 		widgets.IconButton(widgets.IconFolderPlus, "New Folder", func() { b.add("", true) })
 		widgets.IconButton(widgets.IconPlus, "New Request", func() { b.add("", false) })
 	})
-	b.list = ui.Tree(
-		func() []domain.Node { return b.tree.Get().kids[""] },
-		func(n domain.Node) string { return n.ID },
-		func(n domain.Node) []domain.Node { return b.tree.Get().kids[n.ID] },
-		b.row,
-	).RowHeight(rowHeight).Select(b.selected).Expanded(b.expanded).
-		RowLabel(func(n domain.Node) string { return n.Name }).Label("Saved requests").
-		OnActivate(b.activate).
-		Style(s.Width(s.Fill))
-	b.list.SelectionColor(s.Palette.SurfacePressed)
-	ui.Show(func() bool { return len(b.tree.Get().byID) == 0 }, func() { ui.Text("No requests yet").Style(muted) })
+	// 行のない所に落としたものは、最上位の末尾へ動かす。
+	b.area = ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).
+		OnDrop(func(d dragged, _ ui.Point) { b.drop(d.id, place{}) })
+	b.area.Children(b.treeView)
 	ui.AlertDialog(b.deleting, func() string {
 		if b.doomed.Get().Folder {
 			return "Delete folder?"
@@ -112,10 +112,26 @@ func (b *sidebar) view() {
 	})
 }
 
+func (b *sidebar) treeView() {
+	ui.Show(func() bool { return len(b.tree.Get().byID) == 0 }, func() { ui.Text("No requests yet").Style(muted) })
+	b.list = ui.Tree(
+		func() []domain.Node { return b.tree.Get().kids[""] },
+		func(n domain.Node) string { return n.ID },
+		func(n domain.Node) []domain.Node { return b.tree.Get().kids[n.ID] },
+		b.row,
+	).RowHeight(rowHeight).Select(b.selected).Expanded(b.expanded).
+		RowLabel(func(n domain.Node) string { return n.Name }).Label("Saved requests").
+		OnActivate(b.activate).
+		// 高さを中身に合わせると、ドラッグ中に開いたときに伸びず、下の行が隠れることがある。
+		Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+	b.list.SelectionColor(s.Palette.SurfacePressed)
+}
+
 func (b *sidebar) row(n domain.Node, r ui.TreeRow) {
 	if n.ID == b.naming {
 		b.startNaming()
 	}
+	b.dragRow(n, r.Element())
 	r.Element().ContextMenu(func(m *ui.Menu) {
 		if n.Folder {
 			m.Item("New Request").OnClick(func() { b.add(n.ID, false) })
@@ -128,7 +144,13 @@ func (b *sidebar) row(n domain.Node, r ui.TreeRow) {
 			b.deleting.Set(true)
 		})
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6), s.Align(s.Center), s.Dynamic(func() s.Attr {
+		if b.target.Get() == (hover{n.ID, zoneInto}) {
+			return dropInto
+		}
+		return s.Attr{}
+	})).Children(func() {
+		b.dropMarks(n)
 		if n.Folder {
 			ui.Icon(widgets.IconFolder).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.TextMuted))
 		} else {

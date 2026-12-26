@@ -39,6 +39,7 @@ Everything the user makes is in one SQLite database, through MyGo's SQLite plugi
 - The statements are in `schema` in `store.go`. **When you change them, raise `schemaVersion`.** Data is not migrated: the old database is set aside. This must be reconsidered before the app is distributed.
 - Tables are `STRICT`. Foreign keys are on.
 - Rows the user can reorder have a `position`, and their table is an `Ordered[T]` (`ordered.go`), used through `ordered.Service[T]`. A new one needs only its columns and fields. `Move` takes the row to put it before, not an index, and renumbers from 0; gaps after a delete are fine.
+- `node` is the tree of HTTP folders and requests: `parent_id` is NULL at the top level, and `request` is the request as JSON, or NULL for a folder. `List` leaves the request out; read it with `Request` when it is opened. `Nodes.Move` is the only way to move, and rejects a request as the parent and a folder into itself.
 - `setting` holds single values by key, such as the window's place (`windowStates`).
 
 ## Reading and writing
@@ -47,4 +48,5 @@ Everything the user makes is in one SQLite database, through MyGo's SQLite plugi
 - Repositories return what is stored, and nothing above them caches it. After a change, read the list again and hand the screen the whole of it.
 - Do not call the database on the main thread, except from `OnClose` and `WindowStateStore`, which must finish before the process ends (`docs/native-ui.md`). A commit takes about 2 ms.
 - **Domain types have no json tags and know nothing of the storage format.** What is stored as JSON goes through a DTO in `store/` that embeds no domain type, with a golden file for the format and a round-trip test that fills every field.
-- Passwords and bearer tokens are stored as plain text.
+- Passwords and bearer tokens are stored as plain text, and files to send as their full paths.
+- Large HTTP responses are temp files under `<user cache>/Wirexa/v2/http-sessions`, not data: they are removed on exit, and what is left at the next start.

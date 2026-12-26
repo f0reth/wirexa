@@ -349,6 +349,9 @@ func TestRequest_FormAndFile(t *testing.T) {
 		x.Click("Field 3 browse")
 		x.Want("photo.png")
 		x.WantNot("/home/me", "No file selected")
+		x.Choose("Field 3 type", "Text") // 種類を往復しても、選んだものは残る。
+		x.Choose("Field 3 type", "File")
+		x.Want("photo.png")
 		x.files.path = "" // 選び直すのをやめても、選んだものは残る。
 		x.Click("Field 3 browse")
 		x.Want("photo.png")
