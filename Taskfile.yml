@@ -29,6 +29,11 @@ tasks:
     cmds:
       - go test -race ./...
 
+  go:test:integration:
+    desc: 本物のソケットやサーバーに対する統合テストを実行する
+    cmds:
+      - go test -count=1 -tags integration ./internal/integration/
+
   go:test:window:
     desc: 本物のウィンドウで起動と終了を確かめる (Windows。画面にウィンドウが出る)
     cmds:

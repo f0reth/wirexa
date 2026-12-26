@@ -36,6 +36,8 @@ jobs:
 
       - run: go test -race ./...
 
+      - run: go test -race -tags integration -v ./internal/integration/
+
   # 配布先は Windows なので、Windows でもテストとパッケージが通ることを確かめる。
   windows:
     name: Windows Tests and Build
@@ -49,6 +51,8 @@ jobs:
           go-version-file: go.mod
 
       - run: go test ./...
+
+      - run: go test -tags integration -v ./internal/integration/
 
       - run: go test -tags window -run TestLifecycle -v .
 

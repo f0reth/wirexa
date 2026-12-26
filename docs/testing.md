@@ -8,10 +8,10 @@ Tests are colocated with the code (`*_test.go`). Add a regression test with ever
 | Storage | The real SQLite, opened with `store.Open` in `t.TempDir()`, not a fake | `task test` |
 | Screens | View tests with `ui.NewTester` | `task test` |
 | Startup and shutdown | The built app in a real window (`window` build tag, Windows only; windows appear on screen) | `task go:test:window` |
-| Across layers | Services called directly against embedded servers (`integration` build tag). Comes back with the first protocol | — |
+| Across layers | Services called directly against embedded servers (`integration` build tag) | `task go:test:integration` |
 | IME, OS dialogs, feel | By hand | `task dev` |
 
-CI runs the unit tests on Ubuntu with `-race`, and the unit and window tests on Windows, which is what we ship for.
+CI runs the unit and integration tests on Ubuntu with `-race`, and those and the window tests on Windows, which is what we ship for.
 
 ## View tests
 
@@ -27,6 +27,7 @@ CI runs the unit tests on Ubuntu with `-race`, and the unit and window tests on 
 
 - Run with `-race` what goroutines share: `task go:test:race` (needs gcc on Windows).
 - Do not wait with a fixed `time.Sleep` for something to happen. Block a fake on a channel to hold a state, and poll with a deadline for a result.
+- To check that something does *not* happen, let the goroutines finish first with `testing/synctest` (`synctest.Wait()`).
 - Confirm that a new test can fail: break the code it guards and see it fail.
 
 ## Real windows
