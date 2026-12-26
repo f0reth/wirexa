@@ -39,6 +39,13 @@ type session struct {
 	scanning *ui.Signal[bool]
 	stopScan context.CancelFunc
 	topics   *ui.Signal[[]string] // スキャンで見つけた順
+	// topic と qos は購読の入力。
+	topic, qos *ui.Signal[string]
+	selected   *ui.Signal[int]             // 選んだメッセージの id。なければ 0
+	detail     *ui.Signal[*entry]          // 詳細に出すメッセージ
+	follow     *ui.Signal[bool]            // 最も新しいメッセージを選び続ける
+	atTop      *ui.Signal[bool]            // 一覧の上端を見ている
+	list       *ui.ListElement[entry, int] // 表示していなければ nil
 }
 
 func newSession(sc *Screen) *session {
@@ -51,6 +58,12 @@ func newSession(sc *Screen) *session {
 		scanning: ui.NewSignal(false),
 		stopScan: func() {},
 		topics:   ui.NewSignalFunc([]string(nil), nil),
+		topic:    ui.NewSignal(""),
+		qos:      ui.NewSignal("0"),
+		selected: ui.NewSignal(0),
+		detail:   ui.NewSignal[*entry](nil),
+		follow:   ui.NewSignal(false),
+		atTop:    ui.NewSignal(true),
 	}
 }
 

@@ -5,6 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// OneLine は残りの幅いっぱいの 1 行の文字。NoWrap だけでは、長い文字が右の要素に重なる。
+var OneLine = s.Of(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MaxLines(1))
+
 var (
 	headerStyle     = s.Of(s.Width(s.Fill), s.Height(28), s.Align(s.Center))
 	headingStyle    = s.Of(s.FontSize(13), s.FontWeight(s.Bold), s.Grow(1))

@@ -15,7 +15,6 @@ import (
 
 var (
 	rowStyle     = s.Of(s.Width(s.Fill), s.Gap(8), s.Padding(6, 8), s.Align(s.Center))
-	oneLine      = s.Of(s.Width(s.Fill), s.NoWrap(true))
 	mutedStyle   = s.Of(s.TextColor(s.Palette.TextMuted))
 	actionsStyle = s.Of(s.Gap(4), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))
 )
@@ -98,12 +97,12 @@ func (l *List[T]) row(item T, r ui.ListRow) {
 			l.kind.Leading(item)
 		}
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(l.kind.Title(item)).Style(oneLine)
+			ui.Text(l.kind.Title(item)).Style(widgets.OneLine)
 			if l.kind.Detail == nil {
 				return
 			}
 			if detail := l.kind.Detail(item); detail != "" {
-				ui.Text(detail).Style(oneLine, mutedStyle, s.FontSize(12))
+				ui.Text(detail).Style(widgets.OneLine, mutedStyle, s.FontSize(12))
 			}
 		})
 		ui.Row().Style(actionsStyle).Children(func() {

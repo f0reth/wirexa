@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/json/jsontext"
 	"fmt"
 	"math"
 	"strconv"
@@ -26,8 +25,8 @@ func FormatPayload(data []byte, encoding PayloadEncoding) string {
 		return hex.EncodeToString(data)
 	}
 	if encoding == EncodingJSON {
-		if formatted, err := jsontext.AppendFormat(nil, data, jsontext.WithIndent("  ")); err == nil {
-			return string(formatted)
+		if formatted, ok := cmn.FormatJSON(data); ok {
+			return formatted
 		}
 	}
 	return string(data)

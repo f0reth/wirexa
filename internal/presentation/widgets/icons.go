@@ -14,14 +14,16 @@ var lucide embed.FS
 
 // アイコン。SVG の解析は 1 回で済むよう、ここで行う。
 var (
-	IconGlobe  = icon("globe")
-	IconMoon   = icon("moon")
-	IconPencil = icon("pencil")
-	IconPlus   = icon("plus")
-	IconRadio  = icon("radio")
-	IconSun    = icon("sun")
-	IconTrash  = icon("trash-2")
-	IconWifi   = icon("wifi")
+	IconBell    = icon("bell")
+	IconBellOff = icon("bell-off")
+	IconGlobe   = icon("globe")
+	IconMoon    = icon("moon")
+	IconPencil  = icon("pencil")
+	IconPlus    = icon("plus")
+	IconRadio   = icon("radio")
+	IconSun     = icon("sun")
+	IconTrash   = icon("trash-2")
+	IconWifi    = icon("wifi")
 )
 
 func icon(name string) *ui.SVG {

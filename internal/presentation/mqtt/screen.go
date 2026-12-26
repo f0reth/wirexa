@@ -18,6 +18,9 @@ const (
 	// maxHistory と maxTopics は、接続ごとに画面に残すメッセージとトピックの上限。
 	maxHistory = 5000
 	maxTopics  = 500
+
+	defaultSubsWidth    = 280
+	defaultDetailHeight = 220
 )
 
 var (
@@ -58,12 +61,17 @@ type Screen struct {
 	sessions map[string]*session // プロファイルの ID で引く
 	dropped  *ui.Signal[int]     // 溜めきれずに捨てたメッセージの数
 	lastID   int
+	// subsWidth と detailHeight は、購読の欄の幅と詳細の欄の高さ。
+	subsWidth, detailHeight *ui.Signal[float32]
 }
 
 // New は Screen を作る。connect は、通知を events に送る Connections を作る。
 // runner は通信を実行し、saver はプロファイルなどの読み書きを頼まれた順に実行する。
 func New(connect func(events domain.Events) Connections, profiles saved.Store[domain.Profile], last LastProfile, runner, saver async.Runner) *Screen {
-	sc := &Screen{runner: runner, sessions: map[string]*session{}, dropped: ui.NewSignal(0)}
+	sc := &Screen{
+		runner: runner, sessions: map[string]*session{}, dropped: ui.NewSignal(0),
+		subsWidth: ui.NewSignal[float32](defaultSubsWidth), detailHeight: ui.NewSignal[float32](defaultDetailHeight),
+	}
 	post := func(fn func()) { sc.c.Post(fn) }
 	sc.queue = async.NewQueue(maxQueued, post, sc.apply)
 	sc.topics = async.NewQueue(maxQueued, post, sc.applyTopics)
@@ -91,7 +99,11 @@ func (sc *Screen) Main() {
 			})
 			return
 		}
-		ui.Column().Style(page).Children(func() { sc.connectionBar(sc.session(p.ID), p) })
+		ui.Column().Style(page).Children(func() {
+			x := sc.session(p.ID)
+			sc.connectionBar(x, p)
+			sc.subscribeView(x)
+		})
 	})
 }
 
@@ -151,6 +163,7 @@ func (sc *Screen) apply(events []event, dropped int) {
 		}
 	}
 	for x, entries := range added {
+		x.watchTop()
 		x.setHistory(async.Prepend(x.history.Peek(), entries, maxHistory))
 	}
 	sc.dropped.Set(sc.dropped.Peek() + dropped)
