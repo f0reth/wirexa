@@ -48,10 +48,12 @@ func Run(t *testing.T, build func(t *testing.T) (sidebar, main func(), test func
 	})
 }
 
-// Settle は処理の結果を画面に出す。
+// Settle は処理の結果を画面に出す。結果を受けて始まる処理もあるので、何度か繰り返す。
 func (x *Tester) Settle() {
-	synctest.Wait()
-	x.Frame()
+	for range 5 {
+		synctest.Wait()
+		x.Frame()
+	}
 }
 
 // Click は name のものを押す。

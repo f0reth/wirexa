@@ -134,7 +134,7 @@ func (a *app) openWindow() {
 		return a.mqtt
 	}, mqttui.Stores{
 		Profiles: mqttapp.NewProfiles(a.store.MQTTProfiles()),
-		Last:     lastProfile{a.store},
+		Last:     lastID{a.store, lastProfileKey},
 		Presets:  mqttapp.NewPresets(a.store.MQTTPresets()),
 	}, async.Go{}, a.saver)
 	socket := udpinfra.NewSocket()
@@ -142,7 +142,11 @@ func (a *app) openWindow() {
 		a.udp = udpapp.NewListener(socket, events, a.logger)
 		return a.udp
 	}, udpapp.NewTargets(a.store.UDPTargets()), async.Go{}, a.saver)
-	shell := presentation.NewShell(theme{store: a.store}, a.saver, mqtt, httpui.New(a.http, fileDialogs{a}, async.Go{}), udp)
+	http := httpui.New(a.http, fileDialogs{a}, httpui.Stores{
+		Nodes: httpapp.NewNodes(a.store.HTTPNodes()),
+		Last:  lastID{a.store, lastRequestKey},
+	}, async.Go{}, a.saver)
+	shell := presentation.NewShell(theme{store: a.store}, a.saver, mqtt, http, udp)
 	a.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Wirexa",
 		Width:     defaultWindowWidth,
@@ -153,7 +157,10 @@ func (a *app) openWindow() {
 		Content:   ui.View(shell.View),
 	})
 	// ログオフのときは、これが戻るとすぐにプロセスが終わり得る。
-	a.window.OnClose(func(*mygo.CloseEvent) { a.flush() })
+	a.window.OnClose(func(*mygo.CloseEvent) {
+		http.Save()
+		a.flush()
+	})
 }
 
 // flush は残っている保存を終わらせる。

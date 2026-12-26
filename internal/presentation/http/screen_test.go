@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/f0reth/Wirexa/internal/application/serial"
 	domain "github.com/f0reth/Wirexa/internal/domain/http"
 	"github.com/f0reth/Wirexa/internal/presentation/async"
 	"github.com/f0reth/Wirexa/internal/presentation/uitest"
@@ -60,17 +61,25 @@ type screenTest struct {
 	sc     *Screen
 	sender *fakeSender
 	files  *fakeFiles
+	nodes  *fakeNodes
+	last   *fakeLast
 }
 
 func runScreen(t *testing.T, test func(x *screenTest)) {
+	t.Helper()
+	runWith(t, &fakeNodes{}, &fakeLast{}, test)
+}
+
+// runWith は、nodes と last が保存してある状態で始める。
+func runWith(t *testing.T, nodes *fakeNodes, last *fakeLast, test func(x *screenTest)) {
 	t.Helper()
 	uitest.Run(t, func(t *testing.T) (sidebar, main func(), body func(x *uitest.Tester)) {
 		t.Helper()
 		sender := &fakeSender{replies: make(chan reply)}
 		files := &fakeFiles{}
-		sc := New(sender, files, async.Go{})
+		sc := New(sender, files, Stores{nodes, last}, async.Go{}, &serial.Queue{})
 		return sc.Sidebar, sc.Main, func(x *uitest.Tester) {
-			test(&screenTest{x, sc, sender, files})
+			test(&screenTest{x, sc, sender, files, nodes, last})
 			close(sender.replies) // 残った送信を終わらせる。
 			x.Settle()
 		}

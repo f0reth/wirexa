@@ -93,6 +93,11 @@ func (d *draft) request() domain.Request {
 	}
 }
 
+// composing は、エディターで文字を変換している途中かを返す。
+func (d *draft) composing() bool {
+	return d.json.Composing() || d.text.Composing() || d.doc.Composing()
+}
+
 // textOf は本文を返す。Version を読むので、束縛の中で使えば編集に付いてくる。
 func textOf(st *editor.State) string {
 	st.Version()

@@ -16,6 +16,8 @@ var lucide embed.FS
 var (
 	IconBell       = icon("bell")
 	IconBellOff    = icon("bell-off")
+	IconFolder     = icon("folder")
+	IconFolderPlus = icon("folder-plus")
 	IconGlobe      = icon("globe")
 	IconMoon       = icon("moon")
 	IconPanelRight = icon("panel-right")

@@ -57,7 +57,7 @@ func (sc *Screen) requestTabs() {
 			func() { pairsView(d.params, "Parameter") },
 			func() { pairsView(d.headers, "Header") },
 			sc.bodyView, sc.authView, sc.settingsView,
-			func() { editorView(d.doc, "Doc", "Notes in Markdown", sc.send) },
+			func() { editorView(d.doc, "Notes", "Notes in Markdown", sc.send) },
 		).Style(formStyle)
 	})
 }

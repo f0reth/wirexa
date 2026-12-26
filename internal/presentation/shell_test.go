@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	httpdomain "github.com/f0reth/Wirexa/internal/domain/http"
 	mqttdomain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
 	httpui "github.com/f0reth/Wirexa/internal/presentation/http"
@@ -44,6 +45,10 @@ type noProfile struct{ mqttui.LastProfile }
 
 func (noProfile) Load() (string, error) { return "", nil }
 
+type noNodes struct{ httpui.Nodes }
+
+func (noNodes) List(context.Context) ([]httpdomain.Node, error) { return nil, nil }
+
 func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 	t.Helper()
 	theme := &fakeTheme{}
@@ -51,7 +56,7 @@ func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 	mqtt := mqttui.New(func(mqttdomain.Events) mqttui.Connections { return nil }, mqttui.Stores{
 		Profiles: empty[mqttdomain.Profile]{}, Last: noProfile{}, Presets: empty[mqttdomain.Preset]{},
 	}, inline{}, inline{})
-	tt := ui.NewTester(NewShell(theme, inline{}, mqtt, httpui.New(nil, nil, inline{}), udp).View, 1000, 700)
+	tt := ui.NewTester(NewShell(theme, inline{}, mqtt, httpui.New(nil, nil, httpui.Stores{Nodes: noNodes{}, Last: noProfile{}}, inline{}, inline{}), udp).View, 1000, 700)
 	theme.tt = tt
 	t.Cleanup(func() {
 		if u := tt.Untracked(); len(u) > 0 {
