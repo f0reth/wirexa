@@ -29,6 +29,7 @@ task test                 # all unit tests
 task lint                 # all linters
 task format               # format the code
 task go:test:window       # startup and shutdown in a real window (Windows)
+task licenses             # update THIRD_PARTY_LICENSES.md after changing dependencies
 ```
 
 - For anything the Taskfile does not cover, call the tool directly, e.g. `go test ./internal/application/http/ -run TestName`.

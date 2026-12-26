@@ -8,7 +8,7 @@ Tests are colocated with the code (`*_test.go`). Add a regression test with ever
 | Storage | The real SQLite, opened with `store.Open` in `t.TempDir()`, not a fake | `task test` |
 | Screens | View tests with `ui.NewTester` | `task test` |
 | Startup and shutdown | The built app in a real window (`window` build tag, Windows only; windows appear on screen) | `task go:test:window` |
-| Across layers | Services called directly against embedded servers (`integration` build tag) | `task go:test:integration` |
+| Across layers | Services, and whole screens (`*_screen_test.go`), against embedded servers and the real database (`integration` build tag) | `task go:test:integration` |
 | IME, OS dialogs, feel | By hand | `task dev` |
 
 CI runs the unit and integration tests on Ubuntu with `-race`, and those and the window tests on Windows, which is what we ship for.
@@ -21,7 +21,7 @@ CI runs the unit and integration tests on Ubuntu with `-race`, and those and the
 - End with `tt.Untracked()` being empty: it lists reads that will never update.
 - `mygo.Theme`, dialogs and the like wait for a running app when called off the main goroutine, so a test that calls them hangs. Keep them behind a port.
 - Time does not pass by itself. `tt.Advance(d)` runs `Context.After` timers.
-- Screens are tested through `presentation/uitest`: `uitest.Run` puts the sidebar and the main part in one view inside `testing/synctest`, and `Click`, `Fill`, `Choose`, `Want` fail the test themselves.
+- Screens are tested through `presentation/uitest`: `uitest.Run` puts the sidebar and the main part in one view inside `testing/synctest`, and `Click`, `Fill`, `Choose`, `Want` fail the test themselves. It also fails on anything focusable without a name, in every state the tests pass through.
 - Run a view that uses goroutines or `async.Queue` in `testing/synctest`: `synctest.Wait()` (after `time.Sleep(async.Interval)` for queued events), then `tt.Frame()`. `tt.Image()` hangs there: take pictures outside it.
 
 ## Concurrency
