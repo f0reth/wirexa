@@ -27,7 +27,7 @@ disable-model-invocation: true
 - 生成物: `frontend/wailsjs/`・`frontend/src/shared/wails-events.ts`。後者のコメントを直すときは、生成元の `internal/domain/events.go` と `tools/gen-events/main.go` を直して `task go:generate:events` を実行する。
 - 処理系・ツールが読む指示行: `//go:build`・`//go:embed`・`//go:generate`・`// Code generated …`・`// @vitest-environment jsdom`。
 - `//nolint:…` と `// biome-ignore …` の指示部分。後ろに続く理由は見直しの対象とする（理由はコードから復元できないので消さない）。
-- `internal/application/store/recovery.go` の冒頭にある復旧方針の表。AGENTS.md がここを唯一の定義として参照しているので、削らず、分量の目安も当てはめない。
+- `internal/application/store/recovery.go` の冒頭にある復旧方針の表。docs/persistence.md がここを唯一の定義として参照しているので、削らず、分量の目安も当てはめない。
 - Markdown（AGENTS.md・`docs/`）と `testdata/`。
 
 ## 手順
@@ -69,7 +69,7 @@ disable-model-invocation: true
 | 呼び出し元 | 「呼ぶのは `MQTTHandler.Connect`」「`app.go` から呼ばれる」 | —（呼び出し側が守る前提は不変条件なので書いてよい） |
 | 別の実装の説明 | interface のコメントに「paho の実装では〜」 | その実装の型 |
 | 1 つの実装しか満たさないことを、ポートの不変条件として書く | `domain` のポートに「保存は一時ファイル経由で行う」 | その実装（`infrastructure`） |
-| 層の規約の繰り返し | 「application は infrastructure を import しない」 | AGENTS.md |
+| 層の規約の繰り返し | 「application は infrastructure を import しない」 | docs/architecture.md |
 | 設計の弁護 | 「なぜこの実装が良いか」「素朴にやると何が起きるか」 | コミットメッセージ・`docs/` |
 | コメントアウトしたコード | `// client.Disconnect(250)` | Git 履歴（消す） |
 

@@ -1,7 +1,7 @@
 package mqttdomain
 
 // このパッケージの型は Wails RPC とイベントの配線型を兼ねる。
-// 永続化形式との境界は AGENTS.md の「Boundaries between domain types, RPC and persistence」に従う。
+// 永続化形式との境界は docs/persistence.md の「Boundaries between domain types and persistence」に従う。
 
 // ConnectionConfig は MQTT ブローカーへの接続設定を表す。
 type ConnectionConfig struct {

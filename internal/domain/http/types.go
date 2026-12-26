@@ -12,7 +12,7 @@ import (
 )
 
 // このパッケージの型は Wails RPC とイベントの配線型を兼ねる。
-// 永続化形式との境界は AGENTS.md の「Boundaries between domain types, RPC and persistence」に従う。
+// 永続化形式との境界は docs/persistence.md の「Boundaries between domain types and persistence」に従う。
 
 // BodyType 定数のうち、行編集 UI を持つ form 系ボディの種別。
 const (

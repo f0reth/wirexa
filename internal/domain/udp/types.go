@@ -3,7 +3,7 @@ package udpdomain
 import cmn "github.com/f0reth/Wirexa/internal/domain"
 
 // このパッケージの型は Wails RPC とイベントの配線型を兼ねる。
-// 永続化形式との境界は AGENTS.md の「Boundaries between domain types, RPC and persistence」に従う。
+// 永続化形式との境界は docs/persistence.md の「Boundaries between domain types and persistence」に従う。
 
 // PayloadEncoding はペイロードのエンコーディング形式を表す。
 type PayloadEncoding string

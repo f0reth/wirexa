@@ -2,7 +2,7 @@
 package openapidomain
 
 // このパッケージの型は Wails RPC とイベントの配線型を兼ねる。
-// 永続化形式との境界は AGENTS.md の「Boundaries between domain types, RPC and persistence」に従う。
+// 永続化形式との境界は docs/persistence.md の「Boundaries between domain types and persistence」に従う。
 
 // OpenAPIRecent は最近開いた OpenAPI ファイルの参照。
 // path を一意キーとして扱う (id は持たない)。

@@ -43,7 +43,7 @@ argument-hint: "[http | mqtt | udp | openapi]"
 
 ### 保存データの組み立て先
 
-観点 K の基準は AGENTS.md の「設定データの分類と復旧方針」の表。統合テストでの対応は次のとおり。
+観点 K の基準は docs/persistence.md の「Classification of stored data and recovery policy」の表。統合テストでの対応は次のとおり。
 
 | 分類 | 対象ファイル | 統合テストでの組み立て |
 | --- | --- | --- |
@@ -228,7 +228,7 @@ goroutine を使う箇所（HTTP の実行中リクエストとキャンセル�
 
 #### 観点 K: 保存データの復旧（Recovery Policy）
 
-チェック項目は、AGENTS.md の復旧方針表の各セル（分類 × 破損時 / 退避失敗時 / 破損以外の読み込み失敗。必須データはコレクション・プロファイル・ターゲットのそれぞれ）と、退避先の衝突（`<path>.corrupt` があれば `<path>.corrupt.<unixnano>`）。各セルに対応する統合テストがあるかを、Handler から見た結果（起動を続けられるか、何が見えるか、以後の保存が行われるか）とディスクに残るもの（`.corrupt` への退避、元ファイルが残るか）で確かめる。
+チェック項目は、internal/application/store/recovery.go の復旧方針表の各セル（分類 × 破損時 / 退避失敗時 / 破損以外の読み込み失敗。必須データはコレクション・プロファイル・ターゲットのそれぞれ）と、退避先の衝突（`<path>.corrupt` があれば `<path>.corrupt.<unixnano>`）。各セルに対応する統合テストがあるかを、Handler から見た結果（起動を続けられるか、何が見えるか、以後の保存が行われるか）とディスクに残るもの（`.corrupt` への退避、元ファイルが残るか）で確かめる。
 
 - 権限やロックで「読めない」状態は Windows で安定して作れないことがある。既存テストの代用方法（例: `TestHTTP_UnloadableRootIsNotOverwritten` のコメント）を確かめてから不足と判断する。
 
