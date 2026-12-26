@@ -30,6 +30,16 @@ type Request struct {
 	Settings Settings
 }
 
+// NewRequest は、作ったばかりのリクエストを返す。開発中のサーバーは自己署名の証明書を使うことが多いので、証明書は確かめない。
+func NewRequest() Request {
+	return Request{
+		Method:   http.MethodGet,
+		Body:     Body{Type: BodyNone},
+		Auth:     Auth{Type: AuthNone},
+		Settings: Settings{ProxyMode: ProxyNone, InsecureSkipVerify: true},
+	}
+}
+
 // Validate は、送る前に分かる誤りを返す。
 func (r *Request) Validate() error {
 	if !slices.Contains(Methods, r.Method) {

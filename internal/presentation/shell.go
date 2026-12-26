@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/f0reth/Wirexa/internal/presentation/async"
+	httpui "github.com/f0reth/Wirexa/internal/presentation/http"
 	mqttui "github.com/f0reth/Wirexa/internal/presentation/mqtt"
 	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
 	"github.com/f0reth/Wirexa/internal/presentation/widgets"
@@ -28,8 +29,6 @@ var (
 		s.Checked(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Accent)),
 	)
 	sidebarStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(12))
-	centered     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center))
-	muted        = s.Of(s.TextColor(s.Palette.TextMuted))
 )
 
 // besideBar は、バーのボタンの説明を隣のボタンに重ねずに右へ出す。
@@ -62,7 +61,7 @@ type Shell struct {
 }
 
 // NewShell は Shell を作る。saver は保存を、頼まれた順に実行する。
-func NewShell(theme Theme, saver async.Runner, mqtt *mqttui.Screen, udp *udpui.Screen) *Shell {
+func NewShell(theme Theme, saver async.Runner, mqtt *mqttui.Screen, http *httpui.Screen, udp *udpui.Screen) *Shell {
 	return &Shell{
 		theme:         theme,
 		saver:         saver,
@@ -71,24 +70,8 @@ func NewShell(theme Theme, saver async.Runner, mqtt *mqttui.Screen, udp *udpui.S
 		sidebarWidth:  ui.NewSignal[float32](defaultSidebarWidth),
 		screens: []screen{
 			{name: "MQTT", icon: widgets.IconRadio, sidebar: mqtt.Sidebar, main: mqtt.Main},
-			placeholder("HTTP", widgets.IconGlobe, "Requests"),
+			{name: "HTTP", icon: widgets.IconGlobe, sidebar: http.Sidebar, main: http.Main},
 			{name: "UDP", icon: widgets.IconWifi, sidebar: udp.Sidebar, main: udp.Main},
-		},
-	}
-}
-
-// placeholder は、まだ作っていないプロトコルの画面。
-func placeholder(name string, icon *ui.SVG, title string) screen {
-	return screen{
-		name: name,
-		icon: icon,
-		sidebar: func() {
-			widgets.SidebarHeader(title, func() {})
-		},
-		main: func() {
-			ui.Column().Style(centered).Children(func() {
-				ui.Text(name + " is not available yet").Style(muted)
-			})
 		},
 	}
 }

@@ -1,0 +1,92 @@
+// Package httpui は HTTP の画面を提供する。
+package httpui
+
+import (
+	"context"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	domain "github.com/f0reth/Wirexa/internal/domain/http"
+	"github.com/f0reth/Wirexa/internal/presentation/async"
+	"github.com/f0reth/Wirexa/internal/presentation/widgets"
+)
+
+// defaultSplit は、レスポンスの欄の幅の割合 (%)。
+const defaultSplit = 50
+
+var (
+	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12))
+	panel = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8))
+	// line は、入りきらない分を次の行へ送る。
+	line  = s.Of(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Align(s.Center))
+	muted = s.Of(s.TextColor(s.Palette.TextMuted))
+)
+
+// Files はファイルを選ばせる。main スレッドで呼ばれ、やめたときは空を返す。
+type Files interface {
+	Open() (path string, err error)
+}
+
+// Sender はリクエストを送る。ctx を取り消すと context.Canceled を返す。
+type Sender interface {
+	Send(ctx context.Context, req domain.Request) (domain.Response, error)
+}
+
+// Screen は HTTP の画面。Signal は main スレッドだけで触る。
+type Screen struct {
+	c      *ui.Context
+	sender Sender
+	files  Files
+	runner async.Runner
+	draft  *draft
+	tab    *ui.Signal[int]
+	// result は最後の送信の結果。まだ送っていないか、送っている途中なら nil。
+	result *ui.Signal[*result]
+	// sending は送っている途中の送信。なければ nil。
+	sending *ui.Signal[*sending]
+	split   *ui.Signal[float32]
+	// responseHidden は、レスポンスの欄を閉じているか。
+	responseHidden *ui.Signal[bool]
+}
+
+// New は Screen を作る。runner は送信などを実行する。
+func New(sender Sender, files Files, runner async.Runner) *Screen {
+	return &Screen{
+		sender: sender, files: files, runner: runner, draft: newDraft(), tab: ui.NewSignal(0),
+		result: ui.NewSignal[*result](nil), sending: ui.NewSignal[*sending](nil), split: ui.NewSignal[float32](defaultSplit),
+		responseHidden: ui.NewSignal(false),
+	}
+}
+
+// Sidebar は保存したリクエストの一覧を作る。
+func (sc *Screen) Sidebar() { widgets.SidebarHeader("Requests", func() {}) }
+
+// Main は本体を作る。
+func (sc *Screen) Main() {
+	sc.c = ui.Current()
+	ui.Column().Style(page).Children(func() {
+		sc.requestBar()
+		ui.SplitPercent(sc.split, sc.requestTabs, sc.responseView).Second().Reset(defaultSplit).Collapsed(sc.responseHidden).
+			Limits(ui.SplitLimits{FirstMin: 220, SecondMin: 180}).Label("Resize the response").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+	})
+}
+
+func (sc *Screen) requestBar() {
+	d := sc.draft
+	ui.Row().Style(line).Children(func() {
+		ui.Select(d.method, domain.Methods).Label("Method").
+			Style(s.Width(110), s.FontWeight(s.Bold), s.Dynamic(func() s.Attr { return s.TextColor(methodColor(d.method.Get())) }))
+		ui.TextInput(d.url).Placeholder("https://api.example.com/endpoint").OnSubmit(sc.send).Label("URL").Style(s.Grow(1), s.MinWidth(200))
+		ui.Show(func() bool { return sc.sending.Get() != nil },
+			func() { ui.Button("Cancel").OnClick(sc.cancel) },
+			func() { ui.PrimaryButton("Send").OnClick(sc.send) })
+		label := func() string {
+			if sc.responseHidden.Get() {
+				return "Show the response"
+			}
+			return "Hide the response"
+		}
+		widgets.IconButton(widgets.IconPanelRight, "", func() { sc.responseHidden.Set(!sc.responseHidden.Peek()) }).Label(label).Tooltip(label)
+	})
+}

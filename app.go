@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	httpapp "github.com/f0reth/Wirexa/internal/application/http"
 	mqttapp "github.com/f0reth/Wirexa/internal/application/mqtt"
 	"github.com/f0reth/Wirexa/internal/application/serial"
 	udpapp "github.com/f0reth/Wirexa/internal/application/udp"
@@ -18,11 +20,13 @@ import (
 	mqttdomain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
 	"github.com/f0reth/Wirexa/internal/infrastructure"
+	httpinfra "github.com/f0reth/Wirexa/internal/infrastructure/http"
 	mqttinfra "github.com/f0reth/Wirexa/internal/infrastructure/mqtt"
 	"github.com/f0reth/Wirexa/internal/infrastructure/store"
 	udpinfra "github.com/f0reth/Wirexa/internal/infrastructure/udp"
 	"github.com/f0reth/Wirexa/internal/presentation"
 	"github.com/f0reth/Wirexa/internal/presentation/async"
+	httpui "github.com/f0reth/Wirexa/internal/presentation/http"
 	mqttui "github.com/f0reth/Wirexa/internal/presentation/mqtt"
 	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
 )
@@ -41,15 +45,20 @@ const saveTimeout = 5 * time.Second
 // mqttTimeout は、MQTT の切断を待つ上限。
 const mqttTimeout = 3 * time.Second
 
+// httpTimeout は、送信の取り消しと、レスポンスの保存を待つ上限。
+const httpTimeout = 5 * time.Second
+
 // app は各層を組み立てたアプリ全体。window は main スレッドだけで触る。
 type app struct {
 	logger domain.Logger
 	store  *store.Store
 	// saver は画面からの保存を順に実行する。
-	saver  *serial.Queue
-	mqtt   *mqttapp.Connections
-	udp    *udpapp.Listener
-	window *mygo.Window
+	saver      *serial.Queue
+	mqtt       *mqttapp.Connections
+	http       *httpapp.Requests
+	httpClient *httpinfra.Client
+	udp        *udpapp.Listener
+	window     *mygo.Window
 	// outcome は DB をどう開いたか。
 	outcome store.Outcome
 }
@@ -85,7 +94,26 @@ func newApp() (*app, error) {
 		logger.Error("failed to load the theme", "source", "app", "error", err)
 	}
 	mygo.Theme.SetSource(source)
-	return &app{logger: logger, store: st, saver: &serial.Queue{}, outcome: outcome}, nil
+	client, err := newHTTPClient(filepath.Base(base))
+	if err != nil {
+		return nil, errors.Join(err, st.Close())
+	}
+	if err := client.RemoveLeftovers(); err != nil {
+		logger.Error("failed to remove old response files", "source", "http", "error", err)
+	}
+	return &app{
+		logger: logger, store: st, saver: &serial.Queue{}, outcome: outcome,
+		http: httpapp.NewRequests(client, logger), httpClient: client,
+	}, nil
+}
+
+// newHTTPClient は、一時ファイルを利用者のキャッシュの下に置くクライアントを作る。大きくて使い捨てなので、同期されるデータの隣には置かない。
+func newHTTPClient(appName string) (*httpinfra.Client, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the cache directory: %w", err)
+	}
+	return httpinfra.NewClient(filepath.Join(cache, appName, "v2", "http-sessions")), nil
 }
 
 // createDataDirs は base の下に v2 とログのディレクトリを作る。
@@ -114,7 +142,7 @@ func (a *app) openWindow() {
 		a.udp = udpapp.NewListener(socket, events, a.logger)
 		return a.udp
 	}, udpapp.NewTargets(a.store.UDPTargets()), async.Go{}, a.saver)
-	shell := presentation.NewShell(theme{store: a.store}, a.saver, mqtt, udp)
+	shell := presentation.NewShell(theme{store: a.store}, a.saver, mqtt, httpui.New(a.http, fileDialogs{a}, async.Go{}), udp)
 	a.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Wirexa",
 		Width:     defaultWindowWidth,
@@ -179,6 +207,10 @@ func (a *app) close() {
 	if a.udp != nil {
 		a.udp.StopAll()
 	}
+	if !a.http.Shutdown(httpTimeout) {
+		a.logger.Error("HTTP requests did not stop in time", "source", "app")
+	}
+	a.httpClient.Close()
 	if err := a.store.Close(); err != nil {
 		a.logger.Error("failed to close the database", "source", "app", "error", err)
 	}

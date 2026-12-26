@@ -10,6 +10,7 @@ import (
 
 	mqttdomain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
+	httpui "github.com/f0reth/Wirexa/internal/presentation/http"
 	mqttui "github.com/f0reth/Wirexa/internal/presentation/mqtt"
 	"github.com/f0reth/Wirexa/internal/presentation/saved"
 	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
@@ -50,7 +51,7 @@ func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 	mqtt := mqttui.New(func(mqttdomain.Events) mqttui.Connections { return nil }, mqttui.Stores{
 		Profiles: empty[mqttdomain.Profile]{}, Last: noProfile{}, Presets: empty[mqttdomain.Preset]{},
 	}, inline{}, inline{})
-	tt := ui.NewTester(NewShell(theme, inline{}, mqtt, udp).View, 1000, 700)
+	tt := ui.NewTester(NewShell(theme, inline{}, mqtt, httpui.New(nil, nil, inline{}), udp).View, 1000, 700)
 	theme.tt = tt
 	t.Cleanup(func() {
 		if u := tt.Untracked(); len(u) > 0 {
@@ -64,7 +65,7 @@ func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 func wantScreen(t *testing.T, tt *ui.Tester, name, title string) {
 	t.Helper()
 	for _, sc := range []struct{ name, title, main string }{
-		{"MQTT", "Brokers", "Select a broker from the sidebar"}, {"HTTP", "Requests", "HTTP is not available yet"}, {"UDP", "Targets", "Send Packet"},
+		{"MQTT", "Brokers", "Select a broker from the sidebar"}, {"HTTP", "Requests", "Send a request to see the response"}, {"UDP", "Targets", "Send Packet"},
 	} {
 		shown := sc.name == name
 		if got := tt.Checked(sc.name); got != (shown && title != "") {

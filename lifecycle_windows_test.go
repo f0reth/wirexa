@@ -65,7 +65,7 @@ func buildApp(t *testing.T) string {
 func launch(t *testing.T, exe, appData string) *instance {
 	t.Helper()
 	cmd := exec.Command(exe)
-	cmd.Env = append(os.Environ(), "APPDATA="+appData)
+	cmd.Env = append(os.Environ(), "APPDATA="+appData, "LOCALAPPDATA="+t.TempDir())
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
