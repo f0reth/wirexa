@@ -2,6 +2,7 @@
 package mqttapp
 
 import (
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -61,6 +62,31 @@ func (s *Connections) Disconnect(id string) error {
 		c.onClosed = append(c.onClosed, reply)
 		c.close(nil)
 	})
+}
+
+// Publish はメッセージを送る。
+func (s *Connections) Publish(id, topic, payload string, qos byte, retain bool) error {
+	if err := errors.Join(domain.ValidateTopicName(topic), domain.ValidateQoS(qos)); err != nil {
+		return err
+	}
+	return s.call(id, func(c *conn, reply func(error)) { c.publish(topic, payload, qos, retain, reply) })
+}
+
+// Subscribe は購読する。購読中のトピックなら QoS を変える。接続の確立前なら、確立したときに購読する。
+func (s *Connections) Subscribe(id, topic string, qos byte) error {
+	if err := errors.Join(domain.ValidateTopicFilter(topic), domain.ValidateQoS(qos)); err != nil {
+		return err
+	}
+	return s.call(id, func(c *conn, reply func(error)) { c.subscribe(topic, qos, reply) })
+}
+
+// Unsubscribe は購読を解除する。ブローカーの応答を確認できないとき (domain.ErrAckTimeout) は、
+// エラーを返すが購読は外す。
+func (s *Connections) Unsubscribe(id, topic string) error {
+	if err := domain.ValidateTopicFilter(topic); err != nil {
+		return err
+	}
+	return s.call(id, func(c *conn, reply func(error)) { c.unsubscribe(topic, reply) })
 }
 
 // call は接続 id の goroutine で fn を動かし、fn が reply を呼ぶまで待つ。閉じ始めた接続は「ない」として扱う。

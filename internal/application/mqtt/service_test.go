@@ -3,6 +3,7 @@ package mqttapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ var errNetwork = errors.New("network down")
 // recorder は通知を順に記録する。
 type recorder struct {
 	statuses []domain.ConnectionStatus
+	messages []domain.Message
 	mu       sync.Mutex
 }
 
@@ -32,6 +34,12 @@ func (r *recorder) ConnectionChanged(s domain.ConnectionStatus) {
 	r.statuses = append(r.statuses, s)
 }
 
+func (r *recorder) MessageReceived(m domain.Message) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.messages = append(r.messages, m)
+}
+
 // fakeClient は操作を記録する。gate に入れた操作は、チャンネルが閉じるまで戻らない。
 type fakeClient struct {
 	config      domain.ConnectionConfig
@@ -39,6 +47,7 @@ type fakeClient struct {
 	onLost      func(error)
 	gate        map[string]chan struct{}
 	fail        map[string]error
+	handlers    map[string]domain.MessageHandler
 	calls       []string
 	mu          sync.Mutex
 	running     int
@@ -82,11 +91,20 @@ func (f *fakeClient) Disconnect(uint) {
 	f.setConnected(false)
 }
 
-func (f *fakeClient) Publish(string, byte, bool, string) error { return nil }
+func (f *fakeClient) Publish(topic string, qos byte, retained bool, payload string) error {
+	return f.do(context.Background(), fmt.Sprintf("publish %s %s %d %t", topic, payload, qos, retained))
+}
 
-func (f *fakeClient) Subscribe(string, byte, domain.MessageHandler) error { return nil }
+func (f *fakeClient) Subscribe(topic string, qos byte, h domain.MessageHandler) error {
+	f.mu.Lock()
+	f.handlers[topic] = h
+	f.mu.Unlock()
+	return f.do(context.Background(), fmt.Sprintf("subscribe %s %d", topic, qos))
+}
 
-func (f *fakeClient) Unsubscribe(string) error { return nil }
+func (f *fakeClient) Unsubscribe(topic string) error {
+	return f.do(context.Background(), "unsubscribe "+topic)
+}
 
 func (f *fakeClient) IsConnected() bool {
 	f.mu.Lock()
@@ -107,6 +125,31 @@ func (f *fakeClient) block(call string) (release func()) {
 	defer f.mu.Unlock()
 	f.gate[call] = gate
 	return func() { close(gate) }
+}
+
+func (f *fakeClient) setFail(call string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fail[call] = err
+}
+
+// history は進めるところまで進めてから、呼ばれた操作を順に返す。
+func (f *fakeClient) history() []string {
+	synctest.Wait()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
+// lose は接続が切れたことに、reconnect はつながり直したことにする。
+func (f *fakeClient) lose() {
+	f.setConnected(false)
+	f.onLost(errNetwork)
+}
+
+func (f *fakeClient) reconnect() {
+	f.setConnected(true)
+	f.onConnected()
 }
 
 // harness は Connections と、作られたクライアントを持つ。setup は次に作るクライアントの準備。
@@ -143,7 +186,7 @@ func run(t *testing.T, test func(h *harness)) {
 func (h *harness) newClient(config domain.ConnectionConfig, onConnected func(), onLost func(error)) domain.BrokerClient {
 	f := &fakeClient{
 		config: config, onConnected: onConnected, onLost: onLost,
-		gate: map[string]chan struct{}{}, fail: map[string]error{},
+		gate: map[string]chan struct{}{}, fail: map[string]error{}, handlers: map[string]domain.MessageHandler{},
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -272,13 +315,11 @@ func TestConnections_DisconnectWhileConnecting(t *testing.T) {
 func TestConnections_Reconnect(t *testing.T) {
 	run(t, func(h *harness) {
 		_, f := h.dial()
-		f.setConnected(false)
-		f.onLost(errNetwork)
+		f.lose()
 		if last := h.last(); last.State != domain.StateReconnecting || !errors.Is(last.Cause, errNetwork) {
 			t.Errorf("last %+v", last)
 		}
-		f.setConnected(true)
-		f.onConnected()
+		f.reconnect()
 		if last := h.last(); last.State != domain.StateConnected || last.Cause != nil {
 			t.Errorf("last %+v", last)
 		}
@@ -289,8 +330,7 @@ func TestConnections_Reconnect(t *testing.T) {
 func TestConnections_CallbacksOutOfOrder(t *testing.T) {
 	run(t, func(h *harness) {
 		_, f := h.dial()
-		f.setConnected(false)
-		f.onLost(errNetwork)
+		f.lose()
 		f.onConnected() // 遅れて届いた、1 つ前の確立の通知。
 		if got := h.last().State; got != domain.StateReconnecting {
 			t.Errorf("state %v, want Reconnecting", got)
@@ -364,8 +404,14 @@ func TestConnections_Concurrent(t *testing.T) {
 					if err != nil {
 						return // もう終了が始まっている。
 					}
-					for range 2 {
-						wg.Go(func() { _ = h.Disconnect(id) })
+					for _, fn := range []func(){
+						func() { _ = h.Subscribe(id, "a", 1) },
+						func() { _ = h.Unsubscribe(id, "a") },
+						func() { _ = h.Publish(id, "a", "x", 0, false) },
+						func() { _ = h.Disconnect(id) },
+						func() { _ = h.Disconnect(id) },
+					} {
+						wg.Go(fn)
 					}
 				})
 			}

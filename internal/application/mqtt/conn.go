@@ -2,6 +2,7 @@ package mqttapp
 
 import (
 	"context"
+	"slices"
 
 	cmn "github.com/f0reth/Wirexa/internal/domain"
 	domain "github.com/f0reth/Wirexa/internal/domain/mqtt"
@@ -12,6 +13,8 @@ const disconnectQuiesce = 1000
 
 // op はブローカーとの通信を伴う操作。1 つの接続で同時に動くのは 1 つだけ。
 type op struct {
+	// skip は始める直前に呼ばれ、true なら操作をやめる。nil なら必ず始める。
+	skip func() bool
 	// run は別の goroutine で動く。conn の状態に触れてはならない。
 	run func() error
 	// done は conn の goroutine で結果を受け取る。始める前に接続が閉じたら notFound を受け取る。
@@ -30,6 +33,7 @@ type conn struct {
 	// finished は run が終わると閉じる。
 	finished chan struct{}
 	id       string
+	subs     []domain.Subscription // 購読した順
 	queue    []op
 	onClosed []func(error)
 	state    domain.State
@@ -82,7 +86,7 @@ func (c *conn) changed(cause error) {
 	if c.silent {
 		return
 	}
-	c.events.ConnectionChanged(domain.ConnectionStatus{Cause: cause, ID: c.id, State: c.state})
+	c.events.ConnectionChanged(domain.ConnectionStatus{Cause: cause, ID: c.id, Subscriptions: slices.Clone(c.subs), State: c.state})
 }
 
 // enqueue は操作を順番待ちに入れ、空いていれば始める。
@@ -92,20 +96,22 @@ func (c *conn) enqueue(o op) {
 }
 
 func (c *conn) next() {
-	if c.busy || len(c.queue) == 0 {
-		return
+	for !c.busy && len(c.queue) > 0 {
+		o := c.queue[0]
+		c.queue = c.queue[1:]
+		if o.skip != nil && o.skip() {
+			continue
+		}
+		c.busy = true
+		go func() {
+			err := o.run()
+			c.post(func() {
+				c.busy = false
+				o.done(err)
+				c.next()
+			})
+		}()
 	}
-	o := c.queue[0]
-	c.queue = c.queue[1:]
-	c.busy = true
-	go func() {
-		err := o.run()
-		c.post(func() {
-			c.busy = false
-			o.done(err)
-			c.next()
-		})
-	}()
 }
 
 // close は接続を閉じ始める。待っている操作はやめ、実行中の操作が終わってから切断する。
@@ -136,7 +142,7 @@ func (c *conn) close(cause error) {
 	})
 }
 
-// established は確立 (自動再接続を含む) のたびに呼ばれる。
+// established は確立 (自動再接続を含む) のたびに呼ばれる。ブローカーは前の接続の購読を覚えていないので、張り直す。
 func (c *conn) established() {
 	if c.state >= domain.StateClosing {
 		return
@@ -144,6 +150,9 @@ func (c *conn) established() {
 	c.logger.Info("MQTT connected", "source", "mqtt", "connection_id", c.id)
 	c.updateLink()
 	c.changed(nil)
+	for _, sub := range c.subs {
+		c.resubscribe(sub.Topic)
+	}
 }
 
 func (c *conn) lost(err error) {

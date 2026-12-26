@@ -4,4 +4,6 @@ package mqttdomain
 type Events interface {
 	// ConnectionChanged は接続の状態が変わるたびに、接続ごとに変わった順で呼ばれる。
 	ConnectionChanged(status ConnectionStatus)
+	// MessageReceived は受信のたびに呼ばれる。切断した後にも届き得る。
+	MessageReceived(message Message)
 }
