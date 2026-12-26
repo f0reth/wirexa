@@ -107,15 +107,13 @@ CREATE TABLE setting      (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 
 ## MQTT の接続管理
 
-第一候補。S5 で確かめてから採る。
+S5 で確かめ、この方式に決めた。
 
 - 接続ごとに 1 つの goroutine が、状態・購読・スキャンを持つ。操作と paho のコールバックは、この goroutine へのメッセージになる。`opMu` と `stateMu` はなくなる。
 - ブロックする paho の操作は、作業用の goroutine で 1 つずつ実行し、結果をメッセージで返す。`Disconnect` は待ち行列を飛ばし、進行中の `Connect` を打ち切れること。
 - 受信メッセージは状態の goroutine を通さず、イベントのポートへ直接渡す。切断後に届いたものは、画面側が接続 ID を見て捨てる。
-- **状態の通知は 1 種類** `ConnectionChanged(ConnectionStatus)` にする。スナップショットに、接続状態、購読、スキャン中か、直前のエラーを入れる。今の 7 種類の状態イベントと、TS の `earlyStates` / `pendingSubscribes` (応答より先に届いたイベントの保管) が要らなくなる。画面は知らない ID のスナップショットを受け取ったら接続を作る。
-- `internal/domain/mqtt/broker_port.go` の `BrokerClient` の契約と、paho の実装はそのまま使う。
-
-だめだった場合は、今のサービスのロック構造を残し、通知だけを上の形に変える。
+- **状態の通知は 1 種類** `ConnectionChanged(ConnectionStatus)` にする。スナップショットに、接続状態、購読、スキャン中か、その変化を起こしたエラー (次のスナップショットには残さない) を入れる。今の 7 種類の状態イベントと、TS の `earlyStates` / `pendingSubscribes` (応答より先に届いたイベントの保管) が要らなくなる。画面は知らない ID のスナップショットを受け取ったら接続を作る。
+- `internal/domain/mqtt/broker_port.go` の `BrokerClient` の契約はそのまま使う。paho の実装は、接続試行をすぐ止められるようにする。
 
 ## ファイル参照とレスポンス
 

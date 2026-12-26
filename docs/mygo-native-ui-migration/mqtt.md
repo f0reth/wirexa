@@ -8,7 +8,7 @@
 |---|---|
 | `domain/mqtt/` のトピック・QoS・ブローカー URL の検証、`broker_port.go` | そのまま |
 | `domain/mqtt/types.go` | json タグと base64 を外し、7 種類の状態イベント型を `ConnectionStatus` にまとめる |
-| `infrastructure/mqtt/paho_client.go` とそのテスト | そのまま |
+| `infrastructure/mqtt/paho_client.go` とそのテスト | `Connect` の打ち切りだけ直す。`net.Dialer` の `Cancel` で、`tcp` と `ssl` の接続試行をすぐ止める |
 | `application/mqtt/service.go`、`subscription.go`、`topic_scan.go` | 作り直す |
 | `application/mqtt/service_test.go` (2,883 行) | 振る舞いのケースだけを写す。ロックの順序を確かめるものは写さない |
 | `profile_service.go`、`profile_repository.go` | 作り直す (`mqtt_profile` 表) |
