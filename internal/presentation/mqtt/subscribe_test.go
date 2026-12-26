@@ -43,7 +43,7 @@ func TestSubscribe_AddAndRemove(t *testing.T) {
 		x.Want("No subscriptions", "No messages yet")
 		x.Choose("QoS", "QoS 2")
 		x.Fill("Topic", " sensors/# ")
-		x.Click("Subscribe")
+		x.Click("Subscribe to the topic")
 		x.wantCalls("subscribe conn1 sensors/# 2")
 		x.WantValue("Topic", "")
 		x.status(domain.StateConnected, nil, "sensors/#")
@@ -75,7 +75,7 @@ func TestSubscribe_OnlyWhileConnected(t *testing.T) {
 	connected(t, func(x *screenTest) {
 		for _, state := range []domain.State{domain.StateReconnecting, domain.StateClosed} {
 			x.status(state, nil, "kept")
-			x.wantDisabled("Subscribe", true)
+			x.wantDisabled("Subscribe to the topic", true)
 			x.Fill("Topic", "a")
 			x.Key(0, ui.KeyEnter)
 			x.wantCalls()
@@ -202,7 +202,7 @@ func TestScreen_FitsSmallestWindow(t *testing.T) {
 		x.Settle()
 		x.receive("a=1")
 		x.Fill("Topic", "b")
-		for _, name := range []string{"Subscribe", "Mute a", "Unsubscribe a", "Auto", "Copy payload", "Clear", "Disconnect"} {
+		for _, name := range []string{"Subscribe to the topic", "Mute a", "Unsubscribe a", "Auto", "Copy payload", "Clear", "Disconnect"} {
 			x.Click(name)
 		}
 	}, "a")

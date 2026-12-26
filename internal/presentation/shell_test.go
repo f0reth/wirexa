@@ -47,7 +47,9 @@ func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 	t.Helper()
 	theme := &fakeTheme{}
 	udp := udpui.New(nil, func(udpdomain.Events) udpui.Listener { return nil }, empty[udpdomain.Target]{}, inline{}, inline{})
-	mqtt := mqttui.New(func(mqttdomain.Events) mqttui.Connections { return nil }, empty[mqttdomain.Profile]{}, noProfile{}, inline{}, inline{})
+	mqtt := mqttui.New(func(mqttdomain.Events) mqttui.Connections { return nil }, mqttui.Stores{
+		Profiles: empty[mqttdomain.Profile]{}, Last: noProfile{}, Presets: empty[mqttdomain.Preset]{},
+	}, inline{}, inline{})
 	tt := ui.NewTester(NewShell(theme, inline{}, mqtt, udp).View, 1000, 700)
 	theme.tt = tt
 	t.Cleanup(func() {

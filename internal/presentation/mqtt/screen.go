@@ -37,9 +37,17 @@ var _ domain.Events = (*Screen)(nil)
 type Connections interface {
 	Connect(config domain.ConnectionConfig, subs ...domain.Subscription) (string, error)
 	Disconnect(id string) error
+	Publish(id, topic, payload string, qos byte, retain bool) error
 	Subscribe(id, topic string, qos byte) error
 	Unsubscribe(id, topic string) error
 	Scan(ctx context.Context, id string) error
+}
+
+// Stores は画面が読み書きする保存先。
+type Stores struct {
+	Profiles saved.Store[domain.Profile]
+	Last     LastProfile
+	Presets  saved.Store[domain.Preset]
 }
 
 // event は接続からの通知。status があれば状態の変化、なければ message の受信を表す。
@@ -56,28 +64,31 @@ type Screen struct {
 	conns    Connections
 	runner   async.Runner
 	profiles *profileList
+	publish  *publishForm
+	tab      *ui.Signal[int]
 	// queue は、購読の変化と受信の前後関係を保つため、状態と受信を同じ列に並べる。
 	queue    *async.Queue[event]
 	topics   *async.Queue[foundTopic]
 	sessions map[string]*session // プロファイルの ID で引く
 	dropped  *ui.Signal[int]     // 溜めきれずに捨てたメッセージの数
 	lastID   int
-	// subsWidth は購読の欄の幅の割合 (%)、detailHeight は詳細の欄の高さ。
+	// subsWidth は左の欄 (購読とプリセット) の幅の割合 (%)、detailHeight は詳細の欄の高さ。
 	subsWidth, detailHeight *ui.Signal[float32]
 }
 
 // New は Screen を作る。connect は、通知を events に送る Connections を作る。
 // runner は通信を実行し、saver はプロファイルなどの読み書きを頼まれた順に実行する。
-func New(connect func(events domain.Events) Connections, profiles saved.Store[domain.Profile], last LastProfile, runner, saver async.Runner) *Screen {
+func New(connect func(events domain.Events) Connections, stores Stores, runner, saver async.Runner) *Screen {
 	sc := &Screen{
-		runner: runner, sessions: map[string]*session{}, dropped: ui.NewSignal(0),
+		runner: runner, tab: ui.NewSignal(0), sessions: map[string]*session{}, dropped: ui.NewSignal(0),
 		subsWidth: ui.NewSignal[float32](defaultSubsWidth), detailHeight: ui.NewSignal[float32](defaultDetailHeight),
 	}
 	post := func(fn func()) { sc.c.Post(fn) }
 	sc.queue = async.NewQueue(maxQueued, post, sc.apply)
 	sc.topics = async.NewQueue(maxQueued, post, sc.applyTopics)
 	sc.conns = connect(sc)
-	sc.profiles = newProfileList(sc, profiles, last, saver)
+	sc.profiles = newProfileList(sc, stores.Profiles, stores.Last, saver)
+	sc.publish = newPublishForm(sc, stores.Presets, saver)
 	return sc
 }
 
@@ -103,7 +114,8 @@ func (sc *Screen) Main() {
 		ui.Column().Style(page).Children(func() {
 			x := sc.session(p.ID)
 			sc.connectionBar(x, p)
-			sc.subscribeView(x)
+			ui.Tabs(sc.tab, "Subscribe", "Publish").Label("MQTT")
+			ui.TabPanels(sc.tab, func() { sc.subscribeView(x) }, func() { sc.publish.view(x) }).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		})
 	})
 }

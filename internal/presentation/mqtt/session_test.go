@@ -50,6 +50,10 @@ func (f *fakeConns) Disconnect(id string) error { return f.call("disconnect", id
 func (f *fakeConns) Subscribe(id, topic string, qos byte) error {
 	return f.call("subscribe", id, topic, qos)
 }
+
+func (f *fakeConns) Publish(id, topic, payload string, qos byte, retain bool) error {
+	return f.call("publish", id, topic, payload, qos, retain)
+}
 func (f *fakeConns) Unsubscribe(id, topic string) error { return f.call("unsubscribe", id, topic) }
 
 func (f *fakeConns) Scan(ctx context.Context, id string) error {
@@ -75,7 +79,7 @@ func run(t *testing.T, test func(x *stateTest)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		conns := &fakeConns{scans: make(chan error)}
-		sc := New(func(events domain.Events) Connections { conns.events = events; return conns }, nil, nil, async.Go{}, async.Go{})
+		sc := New(func(events domain.Events) Connections { conns.events = events; return conns }, Stores{}, async.Go{}, async.Go{})
 		x := &stateTest{Tester: ui.NewTester(func() { sc.c = ui.Current() }, 800, 600), t: t, sc: sc, conns: conns}
 		x.Frame()
 		test(x)

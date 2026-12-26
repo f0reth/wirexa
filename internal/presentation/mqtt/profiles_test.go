@@ -70,16 +70,17 @@ type screenTest struct {
 	sc       *Screen
 	conns    *fakeConns
 	profiles *fakeProfiles
+	presets  *fakePresets
 }
 
 func runScreen(t *testing.T, profiles *fakeProfiles, test func(x *screenTest)) {
 	t.Helper()
 	uitest.Run(t, func(*testing.T) (sidebar, main func(), body func(x *uitest.Tester)) {
-		conns := &fakeConns{scans: make(chan error)}
+		conns, presets := &fakeConns{scans: make(chan error)}, &fakePresets{}
 		sc := New(func(events domain.Events) Connections { conns.events = events; return conns },
-			profiles, fakeLast{profiles}, async.Go{}, &serial.Queue{})
+			Stores{profiles, fakeLast{profiles}, presets}, async.Go{}, &serial.Queue{})
 		return sc.Sidebar, sc.Main, func(x *uitest.Tester) {
-			test(&screenTest{x, sc, conns, profiles})
+			test(&screenTest{x, sc, conns, profiles, presets})
 			for _, s := range sc.sessions {
 				s.stopScan()
 			}

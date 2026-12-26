@@ -19,6 +19,9 @@ var (
 	itemStyle = s.Of(s.Width(s.Fill), s.Gap(8), s.Padding(4, 6), s.Align(s.Center))
 )
 
+// paneLimits は左右の欄の最小の幅。
+var paneLimits = ui.SplitLimits{FirstMin: 200, SecondMin: 240}
+
 // qosSelect は QoS を選ばせる。値は "0" から "2"。
 func qosSelect(qos *ui.Signal[string]) ui.Element {
 	return ui.SelectNamed(qos, []string{"0", "1", "2"}, func(v string) string { return "QoS " + v }).Label("QoS").Style(s.Width(100))
@@ -36,7 +39,7 @@ func (sc *Screen) subscribeView(x *session) {
 				func() { ui.Column().Style(panel).Children(x.detailView) },
 			).Second().Reset(defaultDetailHeight).Label("Resize the message details").Style(s.Width(s.Fill), s.Height(s.Fill))
 		},
-	).Reset(defaultSubsWidth).Limits(ui.SplitLimits{FirstMin: 200, SecondMin: 240}).Label("Resize the subscriptions").Style(s.Width(s.Fill), s.Grow(1))
+	).Reset(defaultSubsWidth).Limits(paneLimits).Label("Resize the subscriptions").Style(s.Width(s.Fill), s.Height(s.Fill))
 }
 
 func (x *session) subscriptionsView() {
@@ -45,7 +48,7 @@ func (x *session) subscriptionsView() {
 	ui.TextInput(x.topic).Placeholder("sensors/#").OnSubmit(x.addSubscription).Label("Topic").Style(s.Width(s.Fill))
 	ui.Row().Style(row).Children(func() {
 		qosSelect(x.qos)
-		ui.PrimaryButton("Subscribe").Disabled(func() bool { return !connected() }).OnClick(x.addSubscription).Style(s.Grow(1))
+		ui.PrimaryButton("Subscribe").Label("Subscribe to the topic").Disabled(func() bool { return !connected() }).OnClick(x.addSubscription).Style(s.Grow(1))
 	})
 	ui.List(x.subs, func(sub subscription) string { return sub.Topic }, func(sub subscription, _ ui.ListRow) { x.subscriptionRow(sub) }).
 		Label("Subscriptions").

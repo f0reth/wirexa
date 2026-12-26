@@ -104,7 +104,11 @@ func (a *app) openWindow() {
 	mqtt := mqttui.New(func(events mqttdomain.Events) mqttui.Connections {
 		a.mqtt = mqttapp.NewConnections(mqttinfra.NewPahoClientFactory(mqttinfra.MQTTClientConfig{}), events, a.logger)
 		return a.mqtt
-	}, mqttapp.NewProfiles(a.store.MQTTProfiles()), lastProfile{a.store}, async.Go{}, a.saver)
+	}, mqttui.Stores{
+		Profiles: mqttapp.NewProfiles(a.store.MQTTProfiles()),
+		Last:     lastProfile{a.store},
+		Presets:  mqttapp.NewPresets(a.store.MQTTPresets()),
+	}, async.Go{}, a.saver)
 	socket := udpinfra.NewSocket()
 	udp := udpui.New(udpapp.NewSender(socket, a.logger), func(events udpdomain.Events) udpui.Listener {
 		a.udp = udpapp.NewListener(socket, events, a.logger)
