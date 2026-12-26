@@ -6,9 +6,9 @@
 
 | 対象 | 扱い |
 |---|---|
-| `application/http/request_service.go` | ほぼそのまま (実行 ID、キャンセル、終了) |
-| `infrastructure/http/net_client.go`、`request_body.go`、`form_body.go`、`long_path.go`、`file_open_*.go` | token をパスに、base64 を `[]byte` に変え、旧データの変換を外す |
-| `infrastructure/http/response_store.go` | 仕分けてから直す |
+| `application/http/request_service.go` | 実行 ID と登録前のキャンセルをなくし、`ctx` で取り消す |
+| `infrastructure/http/net_client.go`、`request_body.go`、`form_body.go`、`file_open_*.go` | token をパスに、base64 を `[]byte` に変え、旧データの変換を外す。`long_path.go` は Go のランタイムが長いパスに対応しているので戻さない |
+| `infrastructure/http/response_store.go` | 上限と、保存と破棄の順序だけを残す。レスポンスがハンドル (`StoredBody`) を持つので、ID での追跡、期限、持ち主を確かめる秘密の値は要らない |
 | `infrastructure/http/file_registry.go` | 消す。`selectedFileHandle` の変更の検出だけ残す |
 | `domain/http/types.go` | json タグ、token、`NeedsReselect`、旧形式を外す。Wails の制約で分けていた項目を見直す |
 | `infrastructure/http/stored_collection.go` | リクエストの JSON の DTO だけ残し、ファイル参照は実パスを保存する形に変える |
@@ -30,7 +30,7 @@
 
 送信:
 
-- [ ] 4-1 `feat(http)`: 送信とレスポンスの一時ファイル
+- [x] 4-1 `feat(http)`: 送信とレスポンスの一時ファイル
 - [ ] 4-2 `test(http)`: 統合テストを戻す
 - [ ] 4-3 `feat(http)`: 下書きの編集ロジック
 - [ ] 4-4 `feat(http)`: リクエストバー、パラメーター、ヘッダー、認証、設定
