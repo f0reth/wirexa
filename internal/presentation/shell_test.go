@@ -1,0 +1,117 @@
+package presentation
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// fakeTheme は表示と保存の呼び出しを記録する。
+type fakeTheme struct {
+	tt    *ui.Tester
+	err   error
+	saved []bool
+}
+
+func (f *fakeTheme) Apply(dark bool) { f.tt.SetDark(dark) }
+
+func (f *fakeTheme) Save(dark bool) error {
+	f.saved = append(f.saved, dark)
+	return f.err
+}
+
+// inline は渡された処理をその場で実行する。
+type inline struct{}
+
+func (inline) Do(job func()) { job() }
+
+func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
+	t.Helper()
+	theme := &fakeTheme{}
+	tt := ui.NewTester(NewShell(theme, inline{}).View, 1000, 700)
+	theme.tt = tt
+	t.Cleanup(func() {
+		if u := tt.Untracked(); len(u) > 0 {
+			t.Errorf("更新されない読み取り: %v", u)
+		}
+	})
+	return tt, theme
+}
+
+// wantScreen は、name のボタンだけが押されていて、title のサイドバーと name の本体だけが見えることを確かめる。
+func wantScreen(t *testing.T, tt *ui.Tester, name, title string) {
+	t.Helper()
+	for _, sc := range []struct{ name, title string }{{"MQTT", "Brokers"}, {"HTTP", "Requests"}, {"UDP", "Targets"}} {
+		shown := sc.name == name
+		if got := tt.Checked(sc.name); got != (shown && title != "") {
+			t.Errorf("%s の Checked = %t", sc.name, got)
+		}
+		if got := tt.HasExactText(sc.title); got != (sc.title == title) {
+			t.Errorf("サイドバー %s が見える = %t", sc.title, got)
+		}
+		if got := tt.HasText(sc.name + " is not available yet"); got != shown {
+			t.Errorf("本体 %s が見える = %t", sc.name, got)
+		}
+	}
+}
+
+func TestShell_SwitchesProtocols(t *testing.T) {
+	tt, _ := newTester(t)
+	wantScreen(t, tt, "MQTT", "Brokers")
+	tt.Click("HTTP")
+	wantScreen(t, tt, "HTTP", "Requests")
+	tt.Click("UDP")
+	wantScreen(t, tt, "UDP", "Targets")
+	tt.Click("MQTT")
+	wantScreen(t, tt, "MQTT", "Brokers")
+}
+
+func TestShell_ActiveProtocolTogglesSidebar(t *testing.T) {
+	tt, _ := newTester(t)
+	tt.Click("HTTP")
+	tt.Click("HTTP")
+	wantScreen(t, tt, "HTTP", "") // 閉じても本体は HTTP のまま。
+	tt.Click("HTTP")
+	wantScreen(t, tt, "HTTP", "Requests")
+	tt.Click("HTTP")
+	tt.Click("UDP") // 別のプロトコルを選ぶと、閉じたサイドバーが開く。
+	wantScreen(t, tt, "UDP", "Targets")
+}
+
+func TestShell_SwitchesWithKeyboard(t *testing.T) {
+	tt, _ := newTester(t)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("MQTT") {
+		t.Fatal("最初の Tab で MQTT に移らない")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	wantScreen(t, tt, "HTTP", "Requests")
+}
+
+func TestShell_Theme(t *testing.T) {
+	tt, theme := newTester(t)
+	tt.SetDark(false)
+	tt.Click("Switch to dark mode")
+	tt.Click("Switch to light mode") // 切り替わると、ボタンの名前も変わる。
+	if len(theme.saved) != 2 || !theme.saved[0] || theme.saved[1] {
+		t.Errorf("saved %v", theme.saved)
+	}
+}
+
+func TestShell_ThemeSaveFailure(t *testing.T) {
+	tt, theme := newTester(t)
+	theme.err = errors.New("disk is full")
+	tt.SetDark(false)
+	tt.Click("Switch to dark mode")
+	tt.Frame()
+	if !tt.HasText("Failed to save the theme") || !tt.HasText("disk is full") {
+		t.Errorf("失敗を知らせない: %q", tt.Texts())
+	}
+	tt.Advance(20 * time.Second)
+	if tt.HasText("disk is full") {
+		t.Error("通知が消えない")
+	}
+}

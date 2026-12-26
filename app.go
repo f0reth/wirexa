@@ -6,13 +6,16 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/f0reth/Wirexa/internal/application/serial"
 	"github.com/f0reth/Wirexa/internal/domain"
 	"github.com/f0reth/Wirexa/internal/infrastructure"
 	"github.com/f0reth/Wirexa/internal/infrastructure/store"
+	"github.com/f0reth/Wirexa/internal/presentation"
 )
 
 // ウィンドウの既定・最小サイズ。
@@ -23,10 +26,15 @@ const (
 	minWindowHeight     = 600
 )
 
+// saveTimeout は、閉じるときに残りの保存を待つ上限。
+const saveTimeout = 5 * time.Second
+
 // app は各層を組み立てたアプリ全体。window は main スレッドだけで触る。
 type app struct {
 	logger domain.Logger
 	store  *store.Store
+	// saver は画面からの保存を順に実行する。
+	saver  *serial.Queue
 	window *mygo.Window
 	// outcome は DB をどう開いたか。
 	outcome store.Outcome
@@ -58,7 +66,12 @@ func newApp() (*app, error) {
 		return nil, err
 	}
 	mygo.App.SetWindowStateStore(windowStates{store: st})
-	return &app{logger: logger, store: st, outcome: outcome}, nil
+	source, err := theme{store: st}.load()
+	if err != nil {
+		logger.Error("failed to load the theme", "source", "app", "error", err)
+	}
+	mygo.Theme.SetSource(source)
+	return &app{logger: logger, store: st, saver: &serial.Queue{}, outcome: outcome}, nil
 }
 
 // createDataDirs は base の下に v2 とログのディレクトリを作る。
@@ -74,6 +87,7 @@ func createDataDirs(base string) (dir, logs string, err error) {
 
 func (a *app) openWindow() {
 	a.reportOutcome()
+	shell := presentation.NewShell(theme{store: a.store}, a.saver)
 	a.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Wirexa",
 		Width:     defaultWindowWidth,
@@ -81,8 +95,17 @@ func (a *app) openWindow() {
 		MinWidth:  minWindowWidth,
 		MinHeight: minWindowHeight,
 		StateKey:  "main",
-		Content:   ui.View(func() {}),
+		Content:   ui.View(shell.View),
 	})
+	// ログオフのときは、これが戻るとすぐにプロセスが終わり得る。
+	a.window.OnClose(func(*mygo.CloseEvent) { a.flush() })
+}
+
+// flush は残っている保存を終わらせる。
+func (a *app) flush() {
+	if !a.saver.Flush(saveTimeout) {
+		a.logger.Error("saving did not finish in time", "source", "app")
+	}
 }
 
 // reportOutcome は、保存データが前回のままでないことを知らせる。気付かずに使い続けると、残してあるファイルから

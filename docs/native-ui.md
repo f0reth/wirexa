@@ -16,6 +16,9 @@ A view runs **once**, on the main thread, and makes elements that last. What cha
 - **Keys are stable IDs**, never indexes, so that focus, selection and scrolling follow the item.
 - **Colors come from the theme** (`s.Palette.…` in styles, `c.Theme()` in bindings). Never hard-code them.
 - **An element without text gets a `Label`**: screen readers and `ui.Tester` find it by that.
+- **Screens that are not chosen are `Hidden`, not removed**, so that scrolling and editor state survive switching.
+- Report a failed operation with `widgets.NotifyError`, other outcomes with `c.Toast`. Ask before deleting with `ui.AlertDialog`, whose button for it is `Destructive`.
+- Icons are Lucide SVGs embedded in `presentation/widgets/lucide/`.
 - Prefer MyGo's widgets to writing one. Our own go in `presentation/widgets/`.
 
 ## Goroutines and the main thread
@@ -23,7 +26,7 @@ A view runs **once**, on the main thread, and makes elements that last. What cha
 - **Signals are touched on the main thread only**: in views, handlers and functions run by `Window.Update`, `Context.Post` or `Context.After`. That is why presentation has no locks.
 - **Never block the main thread.** Network, files, the database and `mygo.Dialog.*` (which waits for the user) run in a goroutine that posts the result back. Take the context with `ui.Current()` before starting the goroutine; it panics inside one. The exceptions are dialogs before the window opens, and the saves in `OnClose` and `WindowStateStore` described below.
 - `Window.Update` returns without waiting for the function.
-- **Changes the user makes are saved by one goroutine, in order**, so that a later save never lands before an earlier one.
+- **Changes the user makes are saved through the one `serial.Queue`** (`Saver` in presentation), in order, so that a later save never lands before an earlier one.
 
 ### Frequent events
 

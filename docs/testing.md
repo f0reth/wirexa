@@ -19,6 +19,7 @@ CI runs the unit tests on Ubuntu with `-race`, and the unit and window tests on 
 
 - Check both sides: which port calls were made, and what the view now shows.
 - End with `tt.Untracked()` being empty: it lists reads that will never update.
+- `mygo.Theme`, dialogs and the like wait for a running app when called off the main goroutine, so a test that calls them hangs. Keep them behind a port.
 - Time does not pass by itself. `tt.Advance(d)` runs `Context.After` timers.
 - For events that arrive on goroutines, call the function that applies a batch directly, then `tt.Frame()`.
 
