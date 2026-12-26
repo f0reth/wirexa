@@ -3,6 +3,7 @@ package mqttapp
 import (
 	"context"
 	"slices"
+	"sync"
 
 	cmn "github.com/f0reth/Wirexa/internal/domain"
 	domain "github.com/f0reth/Wirexa/internal/domain/mqtt"
@@ -23,16 +24,20 @@ type op struct {
 
 // conn は 1 本の接続。post で渡された処理は run の goroutine だけが順に動かすので、ロックは要らない。
 type conn struct {
-	events domain.Events
-	logger cmn.Logger
-	client domain.BrokerClient
-	ctx    context.Context
-	cancel context.CancelFunc
+	events  domain.Events
+	logger  cmn.Logger
+	factory domain.BrokerClientFactory
+	client  domain.BrokerClient
+	ctx     context.Context
+	cancel  context.CancelFunc
 	// inbox は run の goroutine で動かす処理。run は通信を待たないので、送る側もすぐ進む。
 	inbox chan func()
 	// finished は run が終わると閉じる。
 	finished chan struct{}
+	config   domain.ConnectionConfig
 	id       string
+	scan     *scan // なければ nil。閉じ始めた接続では常に nil
+	scanners sync.WaitGroup
 	subs     []domain.Subscription // 購読した順
 	queue    []op
 	onClosed []func(error)
@@ -43,7 +48,10 @@ type conn struct {
 }
 
 func newConn(id string, config domain.ConnectionConfig, factory domain.BrokerClientFactory, events domain.Events, logger cmn.Logger) *conn {
-	c := &conn{events: events, logger: logger, id: id, inbox: make(chan func()), finished: make(chan struct{})}
+	c := &conn{
+		events: events, logger: logger, factory: factory, config: config, id: id,
+		inbox: make(chan func()), finished: make(chan struct{}),
+	}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.client = factory(config,
 		func() { c.post(c.established) },
@@ -76,6 +84,7 @@ func (c *conn) run() {
 		(<-c.inbox)()
 	}
 	close(c.finished)
+	c.scanners.Wait()
 }
 
 // changed は今の状態を知らせる。
@@ -86,7 +95,10 @@ func (c *conn) changed(cause error) {
 	if c.silent {
 		return
 	}
-	c.events.ConnectionChanged(domain.ConnectionStatus{Cause: cause, ID: c.id, Subscriptions: slices.Clone(c.subs), State: c.state})
+	c.events.ConnectionChanged(domain.ConnectionStatus{
+		Cause: cause, ID: c.id, Subscriptions: slices.Clone(c.subs), State: c.state,
+		Scanning: c.scan != nil && c.scan.running,
+	})
 }
 
 // enqueue は操作を順番待ちに入れ、空いていれば始める。
@@ -121,6 +133,7 @@ func (c *conn) close(cause error) {
 	}
 	c.state = domain.StateClosing
 	c.cancel()
+	c.stopScan(errScanStopped)
 	waiting := c.queue
 	c.queue = nil
 	for _, o := range waiting {

@@ -25,6 +25,7 @@ var errNetwork = errors.New("network down")
 type recorder struct {
 	statuses []domain.ConnectionStatus
 	messages []domain.Message
+	topics   []string
 	mu       sync.Mutex
 }
 
@@ -38,6 +39,12 @@ func (r *recorder) MessageReceived(m domain.Message) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.messages = append(r.messages, m)
+}
+
+func (r *recorder) TopicFound(_, topic string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.topics = append(r.topics, topic)
 }
 
 // fakeClient は操作を記録する。gate に入れた操作は、チャンネルが閉じるまで戻らない。
@@ -408,6 +415,8 @@ func TestConnections_Concurrent(t *testing.T) {
 						func() { _ = h.Subscribe(id, "a", 1) },
 						func() { _ = h.Unsubscribe(id, "a") },
 						func() { _ = h.Publish(id, "a", "x", 0, false) },
+						func() { _ = h.StartScan(id) },
+						func() { _ = h.StopScan(id) },
 						func() { _ = h.Disconnect(id) },
 						func() { _ = h.Disconnect(id) },
 					} {

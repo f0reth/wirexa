@@ -89,6 +89,19 @@ func (s *Connections) Unsubscribe(id, topic string) error {
 	return s.call(id, func(c *conn, reply func(error)) { c.unsubscribe(topic, reply) })
 }
 
+// StartScan はブローカーに流れているトピックのスキャンを始める。始まったか失敗したら戻る。
+func (s *Connections) StartScan(id string) error {
+	return s.call(id, func(c *conn, reply func(error)) { c.startScan(reply) })
+}
+
+// StopScan はスキャンを止める。スキャンしていなければ何もしない。
+func (s *Connections) StopScan(id string) error {
+	return s.call(id, func(c *conn, reply func(error)) {
+		c.stopScan(errScanStopped)
+		reply(nil)
+	})
+}
+
 // call は接続 id の goroutine で fn を動かし、fn が reply を呼ぶまで待つ。閉じ始めた接続は「ない」として扱う。
 func (s *Connections) call(id string, fn func(c *conn, reply func(error))) error {
 	s.mu.Lock()

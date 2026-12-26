@@ -32,6 +32,8 @@ type ConnectionStatus struct {
 	// Subscriptions は購読した順。確立前に受け付け、確立したら購読するものも含む。
 	Subscriptions []Subscription
 	State         State
+	// Scanning はトピックのスキャンが動いているかを表す。
+	Scanning bool
 }
 
 // Subscription は購読中のトピックフィルター。
