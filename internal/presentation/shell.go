@@ -83,7 +83,7 @@ func (sh *Shell) View() {
 		ui.Split(sh.sidebarWidth,
 			func() { sh.panels(sidebarStyle, func(sc screen) { sc.sidebar() }) },
 			func() { sh.panels(fill, func(sc screen) { sc.main() }) },
-		).Reset(defaultSidebarWidth).Collapsed(sh.sidebarHidden).Style(s.Grow(1), s.Height(s.Fill))
+		).Label("Resize the sidebar").Reset(defaultSidebarWidth).Collapsed(sh.sidebarHidden).Style(s.Grow(1), s.Height(s.Fill))
 	})
 }
 

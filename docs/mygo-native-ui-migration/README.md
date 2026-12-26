@@ -74,7 +74,7 @@ Wails v2 + SolidJS の Wirexa を、MyGo の native UI (package `ui`) だけの�
 
 ### 5. 仕上げ
 
-- [ ] 5-1 `test(ui)`: `e2e/ui/common/` の 5 spec 相当 (初期表示、切り替え、テーマの保存、キーボード操作)。アイコンボタンの `Label` と Tab 順を点検する
+- [x] 5-1 `test(ui)`: `e2e/ui/common/` の 5 spec 相当 (初期表示、切り替え、テーマの保存、キーボード操作)。アイコンボタンの `Label` と Tab 順を点検する
 - [ ] 5-2 `ci`: `release.yml` を `go tool mygo build` で作り直す (元は `git show main:.github/workflows/release.yml`)
 - [ ] 5-3 `chore`: `THIRD_PARTY_LICENSES.md` を作り直し、埋め込んだ Lucide (ISC) と SQLite を載せる
 - [ ] 5-4 `docs`: `.claude/skills/` の Wails / SolidJS 前提を直す。`http-local-file-access-hardening.md` を消す

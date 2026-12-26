@@ -119,6 +119,61 @@ func TestShell_SwitchesWithKeyboard(t *testing.T) {
 	wantScreen(t, tt, "HTTP", "Requests")
 }
 
+// Tab だけで、見えている操作のすべてに移れる。タブなど一組のものには 1 度だけ止まり、中は矢印で移る。
+func TestShell_TabReachesEverything(t *testing.T) {
+	for _, name := range []string{"MQTT", "HTTP", "UDP"} {
+		t.Run(name, func(t *testing.T) {
+			tt, _ := newTester(t)
+			if name != "MQTT" {
+				tt.Click(name)
+			}
+			want := map[uint64]string{}
+			for _, a := range tt.AccessAll() {
+				grouped := a.Role == ui.RoleTab || a.Role == ui.RoleRadio || a.Segment || a.Selectable
+				if a.Focusable && !a.Disabled && a.Role != ui.RoleText && (!grouped || a.Selected || a.Checked) {
+					want[a.ID] = a.Name
+				}
+			}
+			for range len(want) + 3 {
+				tt.Key(0, ui.KeyTab)
+				for _, a := range tt.AccessAll() {
+					if a.Focused {
+						delete(want, a.ID)
+					}
+				}
+			}
+			if len(want) > 0 {
+				t.Errorf("Tab で届かない: %v", want)
+			}
+		})
+	}
+}
+
+func TestShell_ArrowsSwitchTabs(t *testing.T) {
+	tt, _ := newTester(t)
+	tt.Click("HTTP")
+	tt.Click("Params")
+	tt.Key(0, ui.KeyRight)
+	_, params := tt.AccessNamed("Add Parameter")
+	_, headers := tt.AccessNamed("Add Header")
+	if !tt.Focused("Headers") || params || !headers {
+		t.Errorf("右の矢印で Headers に移らない: %q", tt.Texts())
+	}
+}
+
+// 別のプロトコルへ移って戻っても、書きかけの内容は残る。
+func TestShell_KeepsDrafts(t *testing.T) {
+	tt, _ := newTester(t)
+	tt.Click("HTTP")
+	tt.Click("URL")
+	tt.Type("https://example.com/draft")
+	tt.Click("UDP")
+	tt.Click("HTTP")
+	if a, ok := tt.AccessNamed("URL"); !ok || a.Value != "https://example.com/draft" {
+		t.Errorf("URL = %q", a.Value)
+	}
+}
+
 func TestShell_Theme(t *testing.T) {
 	tt, theme := newTester(t)
 	tt.SetDark(false)

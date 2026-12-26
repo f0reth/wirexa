@@ -54,6 +54,23 @@ func (x *Tester) Settle() {
 		synctest.Wait()
 		x.Frame()
 	}
+	x.wantNames()
+}
+
+// wantNames は、キーボードで選べるもののすべてに、読み上げる名前があることを確かめる。
+func (x *Tester) wantNames() {
+	x.T.Helper()
+	all := x.AccessAll()
+	open := slices.ContainsFunc(all, func(a ui.AccessInfo) bool { return a.Expanded })
+	for i := range all {
+		a := &all[i]
+		if a.Role == ui.RoleList && open {
+			continue // 開いた選択欄の候補の一覧。MyGo が作るので、名前を付けられない。
+		}
+		if a.Focusable && a.Name == "" {
+			x.T.Errorf("名前がない: role %v, value %q, placeholder %q, %+v", a.Role, a.Value, a.Placeholder, a.Bounds)
+		}
+	}
 }
 
 // Click は name のものを押す。

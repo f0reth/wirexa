@@ -211,6 +211,18 @@ func TestProfiles_Edit(t *testing.T) {
 }
 
 // 選んでいるブローカーをダイアログで変えたら、接続バーも変わる。
+func TestProfiles_SelectByKeyboard(t *testing.T) {
+	runScreen(t, twoProfiles(), func(x *screenTest) {
+		if err := x.Focus("Saved brokers"); err != nil {
+			t.Fatal(err)
+		}
+		x.Key(0, ui.KeyDown)
+		x.Settle()
+		x.Want("Connect")
+		x.WantNot("Select a broker from the sidebar")
+	})
+}
+
 func TestProfiles_EditSelectedRefreshesBar(t *testing.T) {
 	runScreen(t, twoProfiles(), func(x *screenTest) {
 		x.Click("Alpha")

@@ -278,6 +278,9 @@ func TestSidebar_Delete(t *testing.T) {
 		x.Want("“F1” and everything in it will be deleted.")
 		x.Click("Cancel")
 		x.WantDialog("Delete folder?", false)
+		x.menu("F1", "Delete...")
+		x.Key(0, ui.KeyEscape)
+		x.WantDialog("Delete folder?", false)
 		x.wantTree("F1(a) b")
 
 		x.nodes.err = errors.New("disk is full")
@@ -367,7 +370,9 @@ func TestOpen_ByKeyboard(t *testing.T) {
 	nodes := savedNodes("F1", "F1/a", "b")
 	nodes.nodes[0].Expanded = false
 	runWith(t, nodes, &fakeLast{}, func(x *screenTest) {
-		x.Focus("Saved requests")
+		if err := x.Focus("Saved requests"); err != nil {
+			t.Fatal(err)
+		}
 		for _, key := range []ui.Key{ui.KeyHome, ui.KeyRight, ui.KeyDown} {
 			x.Key(0, key)
 			x.Settle()
