@@ -6,6 +6,7 @@ on:
     branches: [main, mygo-native-ui]
   pull_request:
     branches: [main]
+  workflow_call: # release.yml が、リリースの前に呼ぶ。
 
 jobs:
   lint:
