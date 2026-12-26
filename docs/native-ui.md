@@ -34,6 +34,7 @@ A view runs **once**, on the main thread, and makes elements that last. What cha
 - Enter submits even while the button is disabled, so the handler itself returns when the work is already running.
 - When a result arrives, check that what it is for is still there: the dialog may have been closed and another opened.
 - A list with the newest row on top sets `KeepOffset` when rows arrive, from whether its top is in view. Read inside the binding, it is already too late.
+- **Everything must be reachable at the smallest window (800×600)**, also with the wider fonts of other systems. Rows of controls wrap (`s.Wrap(true)`), one-line text uses `widgets.OneLine`, and each screen has a `FitsSmallestWindow` test.
 - Rows with the same buttons name them after the item (`Edit target Alpha`).
 
 ## Goroutines and the main thread

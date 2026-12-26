@@ -19,7 +19,8 @@ const sendTab = 0
 var (
 	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12))
 	panel = s.Of(s.Width(s.Fill), s.Grow(1), s.Gap(12))
-	row   = s.Of(s.Width(s.Fill), s.Gap(12), s.Align(s.Center))
+	// row は、入りきらない分を次の行へ送る。
+	row   = s.Of(s.Width(s.Fill), s.Wrap(true), s.Gap(12), s.Align(s.Center))
 	muted = s.Of(s.TextColor(s.Palette.TextMuted))
 )
 
