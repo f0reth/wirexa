@@ -32,7 +32,13 @@ func qosOf(value string) byte { return value[0] - '0' }
 // subscribeView は購読の一覧と、受信したメッセージを並べる。
 func (sc *Screen) subscribeView(x *session) {
 	ui.SplitPercent(sc.subsWidth,
-		func() { ui.Column().Style(panel).Children(x.subscriptionsView) },
+		func() {
+			ui.SplitVerticalPercent(sc.topicsHeight,
+				func() { ui.Column().Style(panel).Children(x.subscriptionsView) },
+				func() { ui.Column().Style(panel).Children(x.topicsView) },
+			).Second().Reset(defaultTopicsHeight).Limits(ui.SplitLimits{FirstMin: 180, SecondMin: 100}).
+				Label("Resize the broker topics").Style(s.Width(s.Fill), s.Height(s.Fill))
+		},
 		func() {
 			ui.SplitVertical(sc.detailHeight,
 				func() { ui.Column().Style(panel).Children(x.messagesView) },

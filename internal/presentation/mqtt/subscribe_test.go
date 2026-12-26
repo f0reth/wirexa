@@ -202,7 +202,7 @@ func TestScreen_FitsSmallestWindow(t *testing.T) {
 		x.Settle()
 		x.receive("a=1")
 		x.Fill("Topic", "b")
-		for _, name := range []string{"Subscribe to the topic", "Mute a", "Unsubscribe a", "Auto", "Copy payload", "Clear", "Disconnect"} {
+		for _, name := range []string{"Subscribe to the topic", "Mute a", "Unsubscribe a", "Auto", "Copy payload", "Clear", "Scan for topics", "Stop scanning", "Disconnect"} {
 			x.Click(name)
 		}
 	}, "a")

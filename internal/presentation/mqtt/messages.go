@@ -33,6 +33,11 @@ func topicColor(topic string) s.Color {
 	return s.Oklch(0.65, 0.16, float32(hash%360))
 }
 
+// topicDot はトピックを色で見分けられるようにする。
+func topicDot(topic string) {
+	ui.Row().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(topicColor(topic)))
+}
+
 // preview は一覧に 1 行で出す文字列を返す。
 func preview(payload []byte) string {
 	if !utf8.Valid(payload) {
@@ -128,7 +133,7 @@ func (x *session) clear() {
 func messageRow(e entry) {
 	ui.Column().Style(messageStyle).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Row().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(topicColor(e.Topic)))
+			topicDot(e.Topic)
 			ui.Text(e.Topic).Style(widgets.OneLine)
 			ui.Text(e.Time.Format(widgets.TimeFormat)).Style(muted, s.FontSize(12), s.NoWrap(true))
 		})

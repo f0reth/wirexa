@@ -23,18 +23,23 @@ type Tester struct {
 	T *testing.T
 }
 
+// New は、サイドバーと本体を並べた画面を作る。
+func New(sidebar, main func()) *ui.Tester {
+	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	return ui.NewTester(func() {
+		ui.Row().Style(fill, s.Gap(12), s.Padding(12)).Children(func() {
+			ui.Column().Style(s.Width(240), s.Height(s.Fill)).Children(sidebar)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(main)
+		})
+	}, 1000, 700)
+}
+
 // Run は、サイドバーと本体を並べた画面を synctest の中で作り、test に渡す。最後に、更新されない読み取りがないことを確かめる。
 func Run(t *testing.T, build func(t *testing.T) (sidebar, main func(), test func(x *Tester))) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		sidebar, main, test := build(t)
-		fill := s.Of(s.Width(s.Fill), s.Height(s.Fill))
-		x := &Tester{T: t, Tester: ui.NewTester(func() {
-			ui.Row().Style(fill, s.Gap(12), s.Padding(12)).Children(func() {
-				ui.Column().Style(s.Width(240), s.Height(s.Fill)).Children(sidebar)
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(main)
-			})
-		}, 1000, 700)}
+		x := &Tester{T: t, Tester: New(sidebar, main)}
 		x.Settle()
 		test(x)
 		if u := x.Untracked(); len(u) > 0 {

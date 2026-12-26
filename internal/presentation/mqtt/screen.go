@@ -21,6 +21,7 @@ const (
 
 	defaultSubsWidth    = 32 // 全体に対する割合 (%)
 	defaultDetailHeight = 220
+	defaultTopicsHeight = 40 // 全体に対する割合 (%)
 )
 
 var (
@@ -72,8 +73,9 @@ type Screen struct {
 	sessions map[string]*session // プロファイルの ID で引く
 	dropped  *ui.Signal[int]     // 溜めきれずに捨てたメッセージの数
 	lastID   int
-	// subsWidth は左の欄 (購読とプリセット) の幅の割合 (%)、detailHeight は詳細の欄の高さ。
-	subsWidth, detailHeight *ui.Signal[float32]
+	// subsWidth は左の欄 (購読とプリセット) の幅の割合 (%)、detailHeight は詳細の欄の高さ、
+	// topicsHeight はスキャンの欄の高さの割合 (%)。
+	subsWidth, detailHeight, topicsHeight *ui.Signal[float32]
 }
 
 // New は Screen を作る。connect は、通知を events に送る Connections を作る。
@@ -82,6 +84,7 @@ func New(connect func(events domain.Events) Connections, stores Stores, runner, 
 	sc := &Screen{
 		runner: runner, tab: ui.NewSignal(0), sessions: map[string]*session{}, dropped: ui.NewSignal(0),
 		subsWidth: ui.NewSignal[float32](defaultSubsWidth), detailHeight: ui.NewSignal[float32](defaultDetailHeight),
+		topicsHeight: ui.NewSignal[float32](defaultTopicsHeight),
 	}
 	post := func(fn func()) { sc.c.Post(fn) }
 	sc.queue = async.NewQueue(maxQueued, post, sc.apply)
