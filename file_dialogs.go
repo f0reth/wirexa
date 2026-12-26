@@ -13,3 +13,8 @@ func (d fileDialogs) Open() (string, error) {
 	}
 	return paths[0], nil
 }
+
+// Save は保存先を選ばせる。name は最初に入れておくファイル名。
+func (d fileDialogs) Save(name string) (string, error) {
+	return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: d.app.window, Title: "Save Response", DefaultPath: name})
+}

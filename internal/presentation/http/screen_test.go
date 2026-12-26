@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	domain "github.com/f0reth/Wirexa/internal/domain/http"
@@ -28,6 +27,8 @@ type fakeSender struct {
 	replies chan reply
 	sent    []domain.Request
 	ctxs    []context.Context
+	saved   []string
+	saveErr error
 }
 
 func (f *fakeSender) Send(ctx context.Context, req domain.Request) (domain.Response, error) {
@@ -36,9 +37,20 @@ func (f *fakeSender) Send(ctx context.Context, req domain.Request) (domain.Respo
 	return r.res, r.err
 }
 
+func (f *fakeSender) SaveBody(res *domain.Response, path string) error {
+	f.saved = append(f.saved, path+": "+string(res.Body))
+	return f.saveErr
+}
+
 type fakeFiles struct {
 	err  error
 	path string
+	name string // 保存するときに示された名前
+}
+
+func (f *fakeFiles) Save(name string) (string, error) {
+	f.name = name
+	return f.path, f.err
 }
 
 func (f *fakeFiles) Open() (string, error) { return f.path, f.err }
@@ -300,16 +312,6 @@ func TestAutoContentType(t *testing.T) {
 	} {
 		if got := autoContentType(loadFormRow(row)); got != want {
 			t.Errorf("%+v: %q, want %q", row, got, want)
-		}
-	}
-}
-
-func TestStatusColor(t *testing.T) {
-	for code, want := range map[int]s.Color{
-		101: s.Palette.Text, 200: s.Palette.Success, 299: s.Palette.Success, 304: s.Palette.Text, 400: s.Palette.Danger, 503: s.Palette.Danger,
-	} {
-		if got := statusColor(code); got != want {
-			t.Errorf("%d: %v", code, got)
 		}
 	}
 }

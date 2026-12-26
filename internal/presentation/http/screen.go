@@ -26,36 +26,43 @@ var (
 // Files はファイルを選ばせる。main スレッドで呼ばれ、やめたときは空を返す。
 type Files interface {
 	Open() (path string, err error)
+	// Save の name は、最初に入れておくファイル名。
+	Save(name string) (path string, err error)
 }
 
-// Sender はリクエストを送る。ctx を取り消すと context.Canceled を返す。
-type Sender interface {
+// Requests はリクエストを送り、レスポンスを保存する。
+type Requests interface {
+	// Send は、ctx を取り消すと context.Canceled を返す。
 	Send(ctx context.Context, req domain.Request) (domain.Response, error)
+	// SaveBody は受け取った本文の全文を保存する。
+	SaveBody(res *domain.Response, path string) error
 }
 
 // Screen は HTTP の画面。Signal は main スレッドだけで触る。
 type Screen struct {
-	c      *ui.Context
-	sender Sender
-	files  Files
-	runner async.Runner
-	draft  *draft
-	tab    *ui.Signal[int]
+	c        *ui.Context
+	requests Requests
+	files    Files
+	runner   async.Runner
+	draft    *draft
+	tab      *ui.Signal[int]
 	// result は最後の送信の結果。まだ送っていないか、送っている途中なら nil。
 	result *ui.Signal[*result]
 	// sending は送っている途中の送信。なければ nil。
 	sending *ui.Signal[*sending]
-	split   *ui.Signal[float32]
+	// responseTab は、レスポンスの本文とヘッダーのどちらを見ているか。
+	responseTab *ui.Signal[int]
+	split       *ui.Signal[float32]
 	// responseHidden は、レスポンスの欄を閉じているか。
 	responseHidden *ui.Signal[bool]
 }
 
 // New は Screen を作る。runner は送信などを実行する。
-func New(sender Sender, files Files, runner async.Runner) *Screen {
+func New(requests Requests, files Files, runner async.Runner) *Screen {
 	return &Screen{
-		sender: sender, files: files, runner: runner, draft: newDraft(), tab: ui.NewSignal(0),
+		requests: requests, files: files, runner: runner, draft: newDraft(), tab: ui.NewSignal(0),
 		result: ui.NewSignal[*result](nil), sending: ui.NewSignal[*sending](nil), split: ui.NewSignal[float32](defaultSplit),
-		responseHidden: ui.NewSignal(false),
+		responseHidden: ui.NewSignal(false), responseTab: ui.NewSignal(0),
 	}
 }
 
