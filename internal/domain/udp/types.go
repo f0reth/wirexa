@@ -83,16 +83,31 @@ type SendRequest struct {
 
 // Data は送信するバイト列を作る。
 func (r *SendRequest) Data() ([]byte, error) {
-	if r.Host == "" {
-		return nil, &cmn.ValidationError{Field: "host", Message: "is required"}
-	}
-	if err := ValidatePort(r.Port); err != nil {
+	if err := validateAddress(r.Host, r.Port); err != nil {
 		return nil, err
 	}
 	if r.Encoding == EncodingFixed {
 		return encodeFields(r.Fields, r.Endianness)
 	}
 	return encodeText(r.Payload, r.Encoding)
+}
+
+// Target は名前を付けて保存した送信先を表す。
+type Target struct {
+	ID   string
+	Name string
+	Host string
+	Port int
+}
+
+// Validate は送信先として使えるかを検証する。
+func (t *Target) Validate() error { return validateAddress(t.Host, t.Port) }
+
+func validateAddress(host string, port int) error {
+	if host == "" {
+		return &cmn.ValidationError{Field: "host", Message: "is required"}
+	}
+	return ValidatePort(port)
 }
 
 // ValidatePort は port が使える範囲にあるかを検証する。

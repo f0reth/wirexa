@@ -28,13 +28,20 @@ const (
 )
 
 // schemaVersion はスキーマの版。schema を変えたら増やす。データは移行しない。
-const schemaVersion = 1
+const schemaVersion = 2
 
 // openOptions の待ち時間は、ほかのツールが DB をロックしているときに起動を待つ長さになる。
 var openOptions = sqlite.OpenOptions{BusyTimeout: time.Second}
 
 var schema = []string{
 	"CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+	`CREATE TABLE udp_target (
+		id       TEXT PRIMARY KEY,
+		position INTEGER NOT NULL,
+		name     TEXT NOT NULL,
+		host     TEXT NOT NULL,
+		port     INTEGER NOT NULL
+	) STRICT`,
 }
 
 // Outcome は起動時に開いた DB の由来。Opened 以外は利用者に知らせる。

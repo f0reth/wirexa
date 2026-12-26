@@ -38,6 +38,7 @@ Everything the user makes is in one SQLite database, through MyGo's SQLite plugi
 
 - The statements are in `schema` in `store.go`. **When you change them, raise `schemaVersion`.** Data is not migrated: the old database is set aside. This must be reconsidered before the app is distributed.
 - Tables are `STRICT`. Foreign keys are on.
+- Rows the user can reorder have a `position`. `Move` takes the row to put it before, not an index, and renumbers from 0; gaps after a delete are fine.
 - `setting` holds single values by key, such as the window's place (`windowStates`).
 
 ## Reading and writing
