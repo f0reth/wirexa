@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -297,11 +298,15 @@ func TestMQTT_Reconnect(t *testing.T) {
 	id := m.dial(b.tcp)
 	m.must(m.Subscribe(id, "kept", 1))
 	m.must(m.Subscribe(id, "denied", 1))
-	m.must(m.StartScan(id))
+	scan := make(chan error, 1)
+	go func() { scan <- m.Scan(t.Context(), id) }()
+	m.waitFor("スキャンの開始", func() bool { return b.subscriptions() == 3 })
 
 	b.close()
 	m.waitState(id, mqttdomain.StateReconnecting)
-	m.waitFor("スキャンの終了", func() bool { return !m.lastLocked(id).Scanning })
+	if <-scan == nil {
+		t.Error("切れたスキャンが失敗にならない")
+	}
 	// 切れている間の発行は、すぐ失敗し、後から届くこともない。保持を付けて、届いていれば分かるようにする。
 	start := time.Now()
 	for _, qos := range []byte{0, 1} {
@@ -342,15 +347,19 @@ func TestMQTT_Scan(t *testing.T) {
 	b := startBroker(t, "127.0.0.1:0", nil)
 	id := m.dial(b.tcp)
 	m.must(b.Publish("kept", []byte("x"), true, 0))
-	m.must(m.StartScan(id))
+	ctx, stop := context.WithCancel(t.Context())
+	scan := make(chan error, 1)
+	go func() { scan <- m.Scan(ctx, id) }()
+	m.waitFor("スキャンの開始", func() bool { return b.subscriptions() == 1 })
 	m.must(m.Publish(id, "found", "x", 0, false))
 	m.waitFor("トピック", func() bool { return slices.Contains(m.topics, "kept") && slices.Contains(m.topics, "found") })
-	m.must(m.StopScan(id))
+	stop()
+	m.must(<-scan)
 	m.waitFor("スキャン用の接続の切断", func() bool { return atomic.LoadInt64(&b.Info.ClientsConnected) == 1 })
 	m.must(m.Publish(id, "late", "x", 0, false))
 	m.wantPayloads() // スキャンは受信として扱わない。
-	if m.last(id).Scanning || slices.Contains(m.topics, "late") {
-		t.Errorf("last %+v, topics %v", m.last(id), m.topics)
+	if slices.Contains(m.topics, "late") {
+		t.Errorf("topics %v", m.topics)
 	}
 }
 
@@ -375,7 +384,8 @@ func TestMQTT_DuplicatingBroker(t *testing.T) {
 	b := testutil.StartDuplicatingBroker(t)
 	id := m.dial(b.URL())
 	m.must(m.Subscribe(id, "a", 0))
-	m.must(m.StartScan(id))
+	go func() { _ = m.Scan(t.Context(), id) }()
+	m.waitFor("スキャンの開始", func() bool { return b.Subscriptions() == 2 })
 	m.must(m.Publish(id, "a", "1", 0, false))
 	m.wantPayloads("1")
 	m.must(m.Subscribe(id, "#", 0))

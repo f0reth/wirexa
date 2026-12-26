@@ -36,7 +36,6 @@ type conn struct {
 	finished chan struct{}
 	config   domain.ConnectionConfig
 	id       string
-	scan     *scan // なければ nil。閉じ始めた接続では常に nil
 	scanners sync.WaitGroup
 	subs     []domain.Subscription // 購読した順
 	queue    []op
@@ -47,9 +46,9 @@ type conn struct {
 	silent bool
 }
 
-func newConn(id string, config domain.ConnectionConfig, factory domain.BrokerClientFactory, events domain.Events, logger cmn.Logger) *conn {
+func newConn(id string, config domain.ConnectionConfig, subs []domain.Subscription, factory domain.BrokerClientFactory, events domain.Events, logger cmn.Logger) *conn {
 	c := &conn{
-		events: events, logger: logger, factory: factory, config: config, id: id,
+		events: events, logger: logger, factory: factory, config: config, id: id, subs: slices.Clone(subs),
 		inbox: make(chan func()), finished: make(chan struct{}),
 	}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
@@ -97,7 +96,6 @@ func (c *conn) changed(cause error) {
 	}
 	c.events.ConnectionChanged(domain.ConnectionStatus{
 		Cause: cause, ID: c.id, Subscriptions: slices.Clone(c.subs), State: c.state,
-		Scanning: c.scan != nil && c.scan.running,
 	})
 }
 
@@ -133,7 +131,6 @@ func (c *conn) close(cause error) {
 	}
 	c.state = domain.StateClosing
 	c.cancel()
-	c.stopScan(errScanStopped)
 	waiting := c.queue
 	c.queue = nil
 	for _, o := range waiting {

@@ -29,11 +29,9 @@ type ConnectionStatus struct {
 	// Cause はこの変化を起こした失敗。失敗でなければ nil。次のスナップショットには残らない。
 	Cause error
 	ID    string
-	// Subscriptions は購読した順。確立前に受け付け、確立したら購読するものも含む。
+	// Subscriptions は購読した順。つながったら購読するものも含む。
 	Subscriptions []Subscription
 	State         State
-	// Scanning はトピックのスキャンが動いているかを表す。
-	Scanning bool
 }
 
 // Subscription は購読中のトピックフィルター。

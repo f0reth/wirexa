@@ -17,7 +17,7 @@ func (c *conn) publish(topic, payload string, qos byte, retain bool, reply func(
 }
 
 func (c *conn) subscribe(topic string, qos byte, reply func(error)) {
-	if c.state == domain.StateConnecting {
+	if c.state != domain.StateConnected {
 		c.setSub(topic, qos)
 		reply(nil)
 		return
@@ -34,7 +34,7 @@ func (c *conn) subscribe(topic string, qos byte, reply func(error)) {
 }
 
 func (c *conn) unsubscribe(topic string, reply func(error)) {
-	if c.state == domain.StateConnecting {
+	if c.state != domain.StateConnected {
 		c.deleteSub(topic, nil)
 		reply(nil)
 		return

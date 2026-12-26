@@ -30,8 +30,9 @@ func NewConnections(factory domain.BrokerClientFactory, events domain.Events, lo
 	return &Connections{events: events, logger: logger, factory: factory, conns: make(map[string]*conn)}
 }
 
-// Connect は接続を始めて ID を返す。つながったか失敗したかは ConnectionChanged で知らせる。
-func (s *Connections) Connect(config domain.ConnectionConfig) (string, error) {
+// Connect は接続を始めて ID を返す。つながったら subs を購読する。
+// つながったか失敗したかは ConnectionChanged で知らせる。
+func (s *Connections) Connect(config domain.ConnectionConfig, subs ...domain.Subscription) (string, error) {
 	if err := domain.ValidateBroker(config.Broker, config.UseTLS); err != nil {
 		return "", err
 	}
@@ -45,7 +46,7 @@ func (s *Connections) Connect(config domain.ConnectionConfig) (string, error) {
 		return "", cmn.ErrShuttingDown
 	}
 	s.logger.Info("MQTT connecting", "source", "mqtt", "connection_id", id, "broker", config.Broker, "client_id", config.ClientID)
-	c := newConn(id, config, s.factory, s.events, s.logger)
+	c := newConn(id, config, subs, s.factory, s.events, s.logger)
 	s.conns[id] = c
 	s.wg.Go(func() {
 		c.run()
@@ -72,7 +73,7 @@ func (s *Connections) Publish(id, topic, payload string, qos byte, retain bool) 
 	return s.call(id, func(c *conn, reply func(error)) { c.publish(topic, payload, qos, retain, reply) })
 }
 
-// Subscribe は購読する。購読中のトピックなら QoS を変える。接続の確立前なら、確立したときに購読する。
+// Subscribe は購読する。購読中のトピックなら QoS を変える。つながっていなければ、つながったときに購読する。
 func (s *Connections) Subscribe(id, topic string, qos byte) error {
 	if err := errors.Join(domain.ValidateTopicFilter(topic), domain.ValidateQoS(qos)); err != nil {
 		return err
@@ -80,26 +81,13 @@ func (s *Connections) Subscribe(id, topic string, qos byte) error {
 	return s.call(id, func(c *conn, reply func(error)) { c.subscribe(topic, qos, reply) })
 }
 
-// Unsubscribe は購読を解除する。ブローカーの応答を確認できないとき (domain.ErrAckTimeout) は、
+// Unsubscribe は購読を解除する。つながっていなければ、購読の予定をやめる。ブローカーの応答を確認できないとき (domain.ErrAckTimeout) は、
 // エラーを返すが購読は外す。
 func (s *Connections) Unsubscribe(id, topic string) error {
 	if err := domain.ValidateTopicFilter(topic); err != nil {
 		return err
 	}
 	return s.call(id, func(c *conn, reply func(error)) { c.unsubscribe(topic, reply) })
-}
-
-// StartScan はブローカーに流れているトピックのスキャンを始める。始まったか失敗したら戻る。
-func (s *Connections) StartScan(id string) error {
-	return s.call(id, func(c *conn, reply func(error)) { c.startScan(reply) })
-}
-
-// StopScan はスキャンを止める。スキャンしていなければ何もしない。
-func (s *Connections) StopScan(id string) error {
-	return s.call(id, func(c *conn, reply func(error)) {
-		c.stopScan(errScanStopped)
-		reply(nil)
-	})
 }
 
 // call は接続 id の goroutine で fn を動かし、fn が reply を呼ぶまで待つ。閉じ始めた接続は「ない」として扱う。

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	cmn "github.com/f0reth/Wirexa/internal/domain"
 	domain "github.com/f0reth/Wirexa/internal/domain/mqtt"
@@ -126,6 +127,36 @@ func TestSubscribe_BeforeConnected(t *testing.T) {
 		h.wantSubs(sub("a", 2), sub("b", 1))
 		release()
 		h.wantCalls(f, 0, "connect", "subscribe a 2", "subscribe b 1")
+	})
+}
+
+// 切れている間の購読と解除は、つながり直したときに反映する。
+func TestSubscribe_WhileReconnecting(t *testing.T) {
+	run(t, func(h *harness) {
+		id, f := h.dial()
+		h.must(h.Subscribe(id, "a", 0))
+		h.must(h.Subscribe(id, "b", 0))
+		f.lose()
+		synctest.Wait()
+		h.must(h.Unsubscribe(id, "a"))
+		h.must(h.Subscribe(id, "c", 1))
+		h.wantSubs(sub("b", 0), sub("c", 1))
+		f.reconnect()
+		h.wantCalls(f, 3, "subscribe b 0", "subscribe c 1")
+	})
+}
+
+func TestConnect_WithSubscriptions(t *testing.T) {
+	run(t, func(h *harness) {
+		subs := []domain.Subscription{sub("a", 1), sub("b", 0)}
+		id, err := h.Connect(domain.ConnectionConfig{Broker: "tcp://localhost"}, subs...)
+		h.must(err)
+		h.wantCalls(h.clients[0], 0, "connect", "subscribe a 1", "subscribe b 0")
+		h.wantSubs(subs...)
+		h.must(h.Unsubscribe(id, "a"))
+		if subs[0] != sub("a", 1) {
+			t.Error("渡した購読を書き換えた")
+		}
 	})
 }
 

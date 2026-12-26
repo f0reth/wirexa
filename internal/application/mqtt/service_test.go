@@ -415,8 +415,12 @@ func TestConnections_Concurrent(t *testing.T) {
 						func() { _ = h.Subscribe(id, "a", 1) },
 						func() { _ = h.Unsubscribe(id, "a") },
 						func() { _ = h.Publish(id, "a", "x", 0, false) },
-						func() { _ = h.StartScan(id) },
-						func() { _ = h.StopScan(id) },
+						func() { _ = h.Scan(h.t.Context(), id) },
+						func() {
+							ctx, stop := context.WithTimeout(h.t.Context(), time.Millisecond)
+							defer stop()
+							_ = h.Scan(ctx, id)
+						},
 						func() { _ = h.Disconnect(id) },
 						func() { _ = h.Disconnect(id) },
 					} {
