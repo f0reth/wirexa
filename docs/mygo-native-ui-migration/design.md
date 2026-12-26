@@ -67,7 +67,7 @@ CREATE TABLE setting      (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 
 - 1 つの操作は 1 つの `TransactionFunc`。失敗すれば DB が元に戻すので、`unitOfWork`、`CachedStore`、重複回収、レイアウトの突合は作らない。
 - 変更の後は、ツリーの一覧 (リクエストの中身を除く) を読み直して画面に渡す。画面側でツリーを継ぎはぎしない。中身は開くときに読む。
-- 移動は `Move(id, parentID, index)` の 1 つだけ。今の 3 経路 (`MoveItem` / `MoveSidebarEntry` / `MoveItemToSidebar`) をまとめる。`index` は移動前の並びでの位置とし、同じ親の中で後ろへ動かすときの補正は 1 か所で行う。自分の子孫への移動は拒否する。
+- 移動は `Move(id, parentID, beforeID)` の 1 つだけ。今の 3 経路 (`MoveItem` / `MoveSidebarEntry` / `MoveItemToSidebar`) をまとめる。`beforeID` は、その前に置く兄弟の ID で、空なら末尾 (S3)。並びの番号を使わないので、位置の補正は要らない。自分の子孫への移動は拒否する。
 - DB の呼び出しは main スレッドで行わない。画面からの変更は 1 本の goroutine で順に実行し、連続した操作の順序を保つ。
 - リポジトリのテストは、フェイクではなく `:memory:` の実物で行う。
 
