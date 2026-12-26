@@ -21,6 +21,20 @@ A view runs **once**, on the main thread, and makes elements that last. What cha
 - Icons are Lucide SVGs embedded in `presentation/widgets/lucide/`.
 - Prefer MyGo's widgets to writing one. Our own go in `presentation/widgets/`.
 
+## Shape of a protocol screen
+
+`presentation/udp/` is the model for the other protocols.
+
+- `Screen` has `Sidebar()` and `Main()`, which `Shell` places. Each part of it (a form, a list) is a struct of its own with its signals and its view.
+- The package declares the interfaces it needs from the services. `app.go` passes the services in. A service that reports events is made by a function given to `New`, which passes it the event sink.
+- `New` takes two runners: `async.Go` for network work and the `serial.Queue` for the database.
+- **A change to stored items returns the whole list after the change**, and the screen shows that list. The screen does not edit its own copy.
+- **Forms do not repeat the validation of the services.** They send what was typed (a port that is not a number becomes 0) and show the error. What was typed stays, and a dialog stays open.
+- Enter submits even while the button is disabled, so the handler itself returns when the work is already running.
+- When a result arrives, check that what it is for is still there: the dialog may have been closed and another opened.
+- A list with the newest row on top sets `KeepOffset` when rows arrive, from whether its top is in view. Read inside the binding, it is already too late.
+- Rows with the same buttons name them after the item (`Edit target Alpha`).
+
 ## Goroutines and the main thread
 
 - **Signals are touched on the main thread only**: in views, handlers and functions run by `Window.Update`, `Context.Post` or `Context.After`. That is why presentation has no locks.

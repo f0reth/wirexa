@@ -22,7 +22,7 @@
 - [x] 2-5 `feat(udp)`: 送信フォームと待ち受けフォーム
 - [x] 2-6 `feat(udp)`: 受信ログ (`ui.List`) と 16 進表示 (標準の `hex.Dump`。HTTP でも使う)
 - [x] 2-7 `feat(udp)`: ターゲットのサイドバー (作成、名前の変更、削除、`Reorder` による並べ替え)
-- [ ] 2-8 `docs`: 固まった型を `docs/native-ui.md` に書く
+- [x] 2-8 `docs`: 固まった型を `docs/native-ui.md` に書く
 
 ## 完了条件
 
