@@ -12,10 +12,15 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/f0reth/Wirexa/internal/application/serial"
+	udpapp "github.com/f0reth/Wirexa/internal/application/udp"
 	"github.com/f0reth/Wirexa/internal/domain"
+	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
 	"github.com/f0reth/Wirexa/internal/infrastructure"
 	"github.com/f0reth/Wirexa/internal/infrastructure/store"
+	udpinfra "github.com/f0reth/Wirexa/internal/infrastructure/udp"
 	"github.com/f0reth/Wirexa/internal/presentation"
+	"github.com/f0reth/Wirexa/internal/presentation/async"
+	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
 )
 
 // ウィンドウの既定・最小サイズ。
@@ -35,6 +40,7 @@ type app struct {
 	store  *store.Store
 	// saver は画面からの保存を順に実行する。
 	saver  *serial.Queue
+	udp    *udpapp.Listener
 	window *mygo.Window
 	// outcome は DB をどう開いたか。
 	outcome store.Outcome
@@ -87,7 +93,12 @@ func createDataDirs(base string) (dir, logs string, err error) {
 
 func (a *app) openWindow() {
 	a.reportOutcome()
-	shell := presentation.NewShell(theme{store: a.store}, a.saver)
+	socket := udpinfra.NewSocket()
+	udp := udpui.New(udpapp.NewSender(socket, a.logger), func(events udpdomain.Events) udpui.Listener {
+		a.udp = udpapp.NewListener(socket, events, a.logger)
+		return a.udp
+	}, async.Go{})
+	shell := presentation.NewShell(theme{store: a.store}, a.saver, udp)
 	a.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Wirexa",
 		Width:     defaultWindowWidth,
@@ -146,6 +157,9 @@ func (a *app) showWindow() {
 
 // close はウィンドウが閉じた後の後始末をする。終わるまで次の起動が待たされるので、待つ処理には上限を付ける。
 func (a *app) close() {
+	if a.udp != nil { // ウィンドウを開く前に終了したときはない。
+		a.udp.StopAll()
+	}
 	if err := a.store.Close(); err != nil {
 		a.logger.Error("failed to close the database", "source", "app", "error", err)
 	}

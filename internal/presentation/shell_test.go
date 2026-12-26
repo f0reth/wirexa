@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
+	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
 )
 
 // fakeTheme は表示と保存の呼び出しを記録する。
@@ -30,7 +33,8 @@ func (inline) Do(job func()) { job() }
 func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 	t.Helper()
 	theme := &fakeTheme{}
-	tt := ui.NewTester(NewShell(theme, inline{}).View, 1000, 700)
+	udp := udpui.New(nil, func(udpdomain.Events) udpui.Listener { return nil }, inline{})
+	tt := ui.NewTester(NewShell(theme, inline{}, udp).View, 1000, 700)
 	theme.tt = tt
 	t.Cleanup(func() {
 		if u := tt.Untracked(); len(u) > 0 {
@@ -43,7 +47,9 @@ func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 // wantScreen は、name のボタンだけが押されていて、title のサイドバーと name の本体だけが見えることを確かめる。
 func wantScreen(t *testing.T, tt *ui.Tester, name, title string) {
 	t.Helper()
-	for _, sc := range []struct{ name, title string }{{"MQTT", "Brokers"}, {"HTTP", "Requests"}, {"UDP", "Targets"}} {
+	for _, sc := range []struct{ name, title, main string }{
+		{"MQTT", "Brokers", "MQTT is not available yet"}, {"HTTP", "Requests", "HTTP is not available yet"}, {"UDP", "Targets", "Send Packet"},
+	} {
 		shown := sc.name == name
 		if got := tt.Checked(sc.name); got != (shown && title != "") {
 			t.Errorf("%s の Checked = %t", sc.name, got)
@@ -51,7 +57,7 @@ func wantScreen(t *testing.T, tt *ui.Tester, name, title string) {
 		if got := tt.HasExactText(sc.title); got != (sc.title == title) {
 			t.Errorf("サイドバー %s が見える = %t", sc.title, got)
 		}
-		if got := tt.HasText(sc.name + " is not available yet"); got != shown {
+		if got := tt.HasText(sc.main); got != shown {
 			t.Errorf("本体 %s が見える = %t", sc.name, got)
 		}
 	}
