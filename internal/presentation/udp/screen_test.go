@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	cmn "github.com/f0reth/Wirexa/internal/domain"
@@ -50,16 +51,29 @@ func (f *fakeUDP) Stop(port int) error {
 // screenTest は synctest の中で画面を操作する。
 type screenTest struct {
 	*ui.Tester
-	t   *testing.T
-	udp *fakeUDP
+	t       *testing.T
+	udp     *fakeUDP
+	targets *fakeTargets
 }
 
 func run(t *testing.T, test func(x *screenTest)) {
 	t.Helper()
+	runWith(t, &fakeTargets{}, test)
+}
+
+// runWith は、保存した送信先が targets にある画面を操作する。
+func runWith(t *testing.T, targets *fakeTargets, test func(x *screenTest)) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		udp := &fakeUDP{}
-		sc := New(udp, func(events domain.Events) Listener { udp.events = events; return udp }, async.Go{})
-		x := &screenTest{Tester: ui.NewTester(sc.Main, 1000, 700), t: t, udp: udp}
+		sc := New(udp, func(events domain.Events) Listener { udp.events = events; return udp }, targets, async.Go{}, async.Go{})
+		x := &screenTest{Tester: ui.NewTester(func() {
+			ui.Row().Style(page).Children(func() {
+				ui.Column().Style(s.Width(240), s.Height(s.Fill)).Children(sc.Sidebar)
+				ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(sc.Main)
+			})
+		}, 1000, 700), t: t, udp: udp, targets: targets}
+		x.settle()
 		test(x)
 		if u := x.Untracked(); len(u) > 0 {
 			t.Errorf("更新されない読み取り: %v", u)
@@ -116,8 +130,15 @@ func (x *screenTest) wantNot(texts ...string) {
 	}
 }
 
+// access は name の要素を返す。見出しの文字と入力欄の両方があれば、入力欄を選ぶ。
 func (x *screenTest) access(name string) ui.AccessInfo {
 	x.t.Helper()
+	all := x.AccessAll()
+	for i := range all {
+		if all[i].Name == name && all[i].Focusable {
+			return all[i]
+		}
+	}
 	info, ok := x.AccessNamed(name)
 	if !ok {
 		x.t.Fatalf("%q がない: %q", name, x.Texts())

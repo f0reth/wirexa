@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -30,10 +31,15 @@ type inline struct{}
 
 func (inline) Do(job func()) { job() }
 
+// noTargets は空の送信先の一覧。
+type noTargets struct{ udpui.Targets }
+
+func (noTargets) List(context.Context) ([]udpdomain.Target, error) { return nil, nil }
+
 func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 	t.Helper()
 	theme := &fakeTheme{}
-	udp := udpui.New(nil, func(udpdomain.Events) udpui.Listener { return nil }, inline{})
+	udp := udpui.New(nil, func(udpdomain.Events) udpui.Listener { return nil }, noTargets{}, inline{}, inline{})
 	tt := ui.NewTester(NewShell(theme, inline{}, udp).View, 1000, 700)
 	theme.tt = tt
 	t.Cleanup(func() {

@@ -28,7 +28,6 @@ var (
 	)
 	sidebarStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(12))
 	centered     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center))
-	heading      = s.Of(s.FontSize(13), s.FontWeight(s.Bold))
 	muted        = s.Of(s.TextColor(s.Palette.TextMuted))
 )
 
@@ -72,7 +71,7 @@ func NewShell(theme Theme, saver async.Runner, udp *udpui.Screen) *Shell {
 		screens: []screen{
 			placeholder("MQTT", widgets.IconRadio, "Brokers"),
 			placeholder("HTTP", widgets.IconGlobe, "Requests"),
-			{name: "UDP", icon: widgets.IconWifi, sidebar: func() { ui.Text("Targets").Style(heading) }, main: udp.Main},
+			{name: "UDP", icon: widgets.IconWifi, sidebar: udp.Sidebar, main: udp.Main},
 		},
 	}
 }
@@ -83,7 +82,7 @@ func placeholder(name string, icon *ui.SVG, title string) screen {
 		name: name,
 		icon: icon,
 		sidebar: func() {
-			ui.Text(title).Style(heading)
+			widgets.SidebarHeader(title, func() {})
 		},
 		main: func() {
 			ui.Column().Style(centered).Children(func() {

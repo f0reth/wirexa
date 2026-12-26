@@ -97,7 +97,7 @@ func (a *app) openWindow() {
 	udp := udpui.New(udpapp.NewSender(socket, a.logger), func(events udpdomain.Events) udpui.Listener {
 		a.udp = udpapp.NewListener(socket, events, a.logger)
 		return a.udp
-	}, async.Go{})
+	}, udpapp.NewTargets(a.store.UDPTargets()), async.Go{}, a.saver)
 	shell := presentation.NewShell(theme{store: a.store}, a.saver, udp)
 	a.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Wirexa",
