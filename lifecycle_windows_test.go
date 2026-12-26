@@ -195,7 +195,8 @@ func TestLifecycle(t *testing.T) {
 		in := launch(t, exe, data)
 		hwnd := in.window(t, "Wirexa")
 		before := rectOf(t, hwnd)
-		moveWindow.Call(hwnd, uintptr(before[0]+30), uintptr(before[1]+20), uintptr(before[2]-before[0]-60), uintptr(before[3]-before[1]-40), 1)
+		// 画面からはみ出した位置は、次に開くときに直される。CI の小さな画面にも収まるよう、左上に最小の大きさで置く。
+		moveWindow.Call(hwnd, 20, 20, 1, 1, 1)
 		want := rectOf(t, hwnd)
 		if want == before {
 			t.Fatal("動かせない")
