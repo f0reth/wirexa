@@ -1,6 +1,7 @@
 package udpdomain
 
 import (
+	"encoding/binary"
 	"time"
 
 	cmn "github.com/f0reth/Wirexa/internal/domain"
@@ -44,13 +45,12 @@ const (
 	FieldTypeFloat64 FieldType = "float64"
 )
 
-// FieldTypeByteSize は数値型の固定バイトサイズを返す。可変長型（string, bytes）は -1 を返す。
-// サイズの定義元は encoding.go の numericFieldSpecs で、エンコード処理と同じテーブルを読む。
-func FieldTypeByteSize(t FieldType) int {
-	if spec, ok := numericFieldSpecs[t]; ok {
-		return spec.size
-	}
-	return -1
+// FieldTypes は選べる型を、画面に並べる順に持つ。
+var FieldTypes = []FieldType{
+	FieldTypeString, FieldTypeBytes,
+	FieldTypeUint8, FieldTypeUint16, FieldTypeUint32, FieldTypeUint64,
+	FieldTypeInt8, FieldTypeInt16, FieldTypeInt32, FieldTypeInt64,
+	FieldTypeFloat32, FieldTypeFloat64,
 }
 
 // Endianness はバイトオーダーを表す。
@@ -68,6 +68,26 @@ type Field struct {
 	Type   FieldType
 	Value  string
 	Length int
+}
+
+// VariableLength は、大きさを Length で決める型かを返す。
+func (f *Field) VariableLength() bool {
+	return f.Type == FieldTypeString || f.Type == FieldTypeBytes
+}
+
+// Size は送信するときのバイト数を返す。
+func (f *Field) Size() int {
+	if f.VariableLength() {
+		return f.Length
+	}
+	return numericFieldSpecs[f.Type].size
+}
+
+// ValueSize は入力した値のバイト数を返す。型に合わない値ならエラーを返す。
+// 送信と同じ変換をするので、入力中の判定と送信の結果は食い違わない。
+func (f *Field) ValueSize() (int, error) {
+	data, err := encodeValue(*f, binary.BigEndian)
+	return len(data), err
 }
 
 // SendRequest は送信する内容を表す。

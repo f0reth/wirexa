@@ -410,32 +410,57 @@ func TestEncodeField_ErrorMessages(t *testing.T) {
 	}
 }
 
-// TestEncodeField_LengthMatchesFieldTypeByteSize は、エンコード結果の長さと
-// FieldTypeByteSize が単一のテーブルから導かれていることを全数値型で確認する。
-func TestEncodeField_LengthMatchesFieldTypeByteSize(t *testing.T) {
-	numericTypes := []FieldType{
-		FieldTypeUint8, FieldTypeUint16, FieldTypeUint32, FieldTypeUint64,
-		FieldTypeInt8, FieldTypeInt16, FieldTypeInt32, FieldTypeInt64,
-		FieldTypeFloat32, FieldTypeFloat64,
+// 選べる型はすべて送信でき、Size のとおりの大きさになる。数値型は Length を無視する。
+func TestEncodeFields_SizeOfEveryType(t *testing.T) {
+	for _, ft := range FieldTypes {
+		f := Field{Name: "f", Type: ft, Value: "11", Length: 99}
+		got, err := encodeFields([]Field{f}, EndiannessBig)
+		if err != nil || len(got) == 0 || len(got) != f.Size() {
+			t.Errorf("%s: %d bytes %v, want %d", ft, len(got), err, f.Size())
+		}
+		if f.VariableLength() != (len(got) == 99) {
+			t.Errorf("%s: VariableLength = %t, %d bytes", ft, f.VariableLength(), len(got))
+		}
 	}
-	for _, ft := range numericTypes {
-		t.Run(string(ft), func(t *testing.T) {
-			size := FieldTypeByteSize(ft)
-			if size <= 0 {
-				t.Fatalf("FieldTypeByteSize(%q) = %d, want a positive size", ft, size)
+}
+
+func TestField_ValueSize(t *testing.T) {
+	tests := []struct {
+		fieldType FieldType
+		valid     map[string]int // 値とそのバイト数
+		invalid   []string
+	}{
+		{FieldTypeString, map[string]int{"": 0, "hello": 5, "\t\n\u007f": 3}, []string{"あ", "a\u0080", "🙂"}},
+		{FieldTypeBytes, map[string]int{"": 0, "0aFF": 2, "0a 1b\t2c\n": 3}, []string{"abc", "0a 1", "zz", "0x0a"}},
+		{FieldTypeUint8, map[string]int{"0": 1, "255": 1}, []string{"", " ", "256", "-1", "+5", "1.5"}},
+		{FieldTypeUint16, map[string]int{"65535": 2}, []string{"65536", "-1", "0x10"}},
+		{FieldTypeUint32, map[string]int{"4294967295": 4}, []string{"4294967296"}},
+		{FieldTypeUint64, map[string]int{"18446744073709551615": 8}, []string{"18446744073709551616", "1_000"}},
+		{FieldTypeInt8, map[string]int{"-128": 1, "127": 1}, []string{"-129", "128", "1.5"}},
+		{FieldTypeInt16, map[string]int{"-32768": 2, "32767": 2}, []string{"-32769", "32768"}},
+		{FieldTypeInt32, map[string]int{"-2147483648": 4, "2147483647": 4}, []string{"-2147483649", "2147483648"}},
+		{FieldTypeInt64, map[string]int{"-9223372036854775808": 8, "9223372036854775807": 8}, []string{"-9223372036854775809", "9223372036854775808"}},
+		{
+			FieldTypeFloat32,
+			map[string]int{"1": 4, "-1": 4, "+1": 4, ".5": 4, "5.": 4, "1e3": 4, "-1.5E-3": 4, "3.4028234663852886e38": 4},
+			[]string{"", " 1.5 ", "abc", "3.40283e38", "-3.40283e38", "Infinity", "-inf", "NaN", "0x1p4", "0X1P4", "1_000", "1_0", ".", "e3", "1e"},
+		},
+		{FieldTypeFloat64, map[string]int{"1.7e308": 8, "3.5e38": 8}, []string{"1.8e308", "Infinity", "NaN", "0x1p4"}},
+		{"unknown", nil, []string{"1"}},
+	}
+	for _, tt := range tests {
+		for value, want := range tt.valid {
+			f := Field{Type: tt.fieldType, Value: value}
+			if got, err := f.ValueSize(); err != nil || got != want {
+				t.Errorf("%s %q: %d %v, want %d", tt.fieldType, value, got, err, want)
 			}
-			// Length はわざと型サイズと矛盾させ、数値型では無視されることも確かめる。
-			payload := []Field{
-				{Name: "f", Type: ft, Value: "1", Length: 99},
+		}
+		for _, value := range tt.invalid {
+			f := Field{Type: tt.fieldType, Value: value}
+			if _, err := f.ValueSize(); err == nil {
+				t.Errorf("%s %q を受け入れた", tt.fieldType, value)
 			}
-			got, err := encodeFields(payload, EndiannessBig)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if len(got) != size {
-				t.Errorf("encoded length = %d, want %d (FieldTypeByteSize)", len(got), size)
-			}
-		})
+		}
 	}
 }
 

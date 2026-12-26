@@ -83,7 +83,7 @@ type numericSpec struct {
 }
 
 // numericFieldSpecs は数値型フィールドのバイトサイズと符号種別を定義する唯一のテーブル。
-// encodeNumericField と FieldTypeByteSize の双方がこれを読む。
+// 送信するバイト列も、画面に出す大きさも、これから決まる。
 var numericFieldSpecs = map[FieldType]numericSpec{
 	FieldTypeUint8:   {size: 1, kind: kindUint},
 	FieldTypeUint16:  {size: 2, kind: kindUint},
@@ -99,55 +99,76 @@ var numericFieldSpecs = map[FieldType]numericSpec{
 
 // encodeField は 1 つの項目を、型と長さに従ってバイト列にする。
 func encodeField(field Field, byteOrder binary.ByteOrder) ([]byte, error) {
-	switch field.Type {
-	case FieldTypeString:
-		return encodeVariableField(field, decodeASCII)
-	case FieldTypeBytes:
-		return encodeVariableField(field, decodeHex)
+	if field.VariableLength() && field.Length <= 0 {
+		return nil, fieldErr(field.Name, "length must be > 0")
 	}
-	if spec, ok := numericFieldSpecs[field.Type]; ok {
-		return encodeNumericField(field, spec, byteOrder)
+	data, err := encodeValue(field, byteOrder)
+	if err != nil {
+		return nil, fieldErr(field.Name, err.Error())
 	}
-	return nil, fieldErr(field.Name, "unknown field type: "+string(field.Type))
+	if len(data) > field.Size() {
+		return nil, fieldErr(field.Name, fmt.Sprintf("data (%d bytes) exceeds length %d", len(data), field.Length))
+	}
+	return padTo(data, field.Size()), nil
 }
 
-// encodeNumericField は数値型フィールドを spec.size バイトのバイト列に変換する。
-// field.Length は数値型では参照しない (サイズは型が決める)。
-func encodeNumericField(field Field, spec numericSpec, byteOrder binary.ByteOrder) ([]byte, error) {
-	bits := spec.size * 8
-	var raw uint64
-	switch spec.kind {
-	case kindUint:
-		v, err := strconv.ParseUint(field.Value, 10, bits)
+// encodeValue は値だけをバイト列にする。長さには合わせない。
+func encodeValue(field Field, byteOrder binary.ByteOrder) ([]byte, error) {
+	switch field.Type {
+	case FieldTypeString:
+		return encodeASCII(field.Value)
+	case FieldTypeBytes:
+		// 見やすく区切って書けるよう、空白と改行は読み飛ばす。
+		data, err := hex.DecodeString(strings.Join(strings.Fields(field.Value), ""))
 		if err != nil {
-			return nil, invalidValueErr(field, err)
+			return nil, fmt.Errorf("invalid hex: %w", err)
 		}
-		raw = v
-	case kindInt:
-		v, err := strconv.ParseInt(field.Value, 10, bits)
-		if err != nil {
-			return nil, invalidValueErr(field, err)
-		}
-		// 負値は 2 の補数として下位ビットに残り、putUint の切り詰めで型幅に収まる。
-		raw = uint64(v) //nolint:gosec // ビットパターンの再解釈が目的であり値の大小は意味を持たない
-	case kindFloat:
-		v, err := strconv.ParseFloat(field.Value, bits)
-		if err != nil {
-			return nil, invalidValueErr(field, err)
-		}
-		if spec.size == 4 {
-			raw = uint64(math.Float32bits(float32(v)))
-		} else {
-			raw = math.Float64bits(v)
-		}
+		return data, nil
+	}
+	spec, ok := numericFieldSpecs[field.Type]
+	if !ok {
+		return nil, fmt.Errorf("unknown field type: %s", field.Type)
+	}
+	raw, err := parseNumber(field.Value, spec)
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s: %w", field.Type, err)
 	}
 	return putUint(raw, spec.size, byteOrder), nil
 }
 
-// invalidValueErr は parse 失敗を "field 'x': invalid uint16: ..." 形式のエラーにする。
-// 型名は FieldType の文字列値をそのまま使う。
-func invalidValueErr(field Field, err error) *cmn.ValidationError {
-	return fieldErr(field.Name, "invalid "+string(field.Type)+": "+err.Error())
+func encodeASCII(value string) ([]byte, error) {
+	for _, r := range value {
+		if r > 0x7F {
+			return nil, fmt.Errorf("character '%c' is not single-byte (ASCII only)", r)
+		}
+	}
+	return []byte(value), nil
+}
+
+// parseNumber は 10 進の数値を読み、spec の幅のビット列にする。
+func parseNumber(value string, spec numericSpec) (uint64, error) {
+	bits := spec.size * 8
+	switch spec.kind {
+	case kindUint:
+		return strconv.ParseUint(value, 10, bits)
+	case kindInt:
+		v, err := strconv.ParseInt(value, 10, bits)
+		// 負値は 2 の補数として下位ビットに残り、putUint の切り詰めで型幅に収まる。
+		return uint64(v), err //nolint:gosec // ビットパターンの再解釈が目的であり値の大小は意味を持たない
+	default:
+		// ParseFloat は 16 進の表記、桁区切り、Inf、NaN も受け付けるので、先に除く。
+		if strings.Trim(value, "0123456789+-.eE") != "" {
+			return 0, &strconv.NumError{Func: "ParseFloat", Num: value, Err: strconv.ErrSyntax}
+		}
+		v, err := strconv.ParseFloat(value, bits)
+		if err != nil {
+			return 0, err
+		}
+		if spec.size == 4 {
+			return uint64(math.Float32bits(float32(v))), nil
+		}
+		return math.Float64bits(v), nil
+	}
 }
 
 // putUint は raw の下位 size バイトを byteOrder に従って書き出す。
@@ -165,42 +186,6 @@ func putUint(raw uint64, size int, byteOrder binary.ByteOrder) []byte {
 		byteOrder.PutUint64(buf, raw)
 	}
 	return buf
-}
-
-// encodeVariableField は可変長フィールド (string / bytes) を field.Length バイトに整える。
-// 型ごとの差分は decode のみ。
-func encodeVariableField(field Field, decode func(Field) ([]byte, error)) ([]byte, error) {
-	if field.Length <= 0 {
-		return nil, fieldErr(field.Name, "length must be > 0")
-	}
-	data, err := decode(field)
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > field.Length {
-		return nil, fieldErr(field.Name, fmt.Sprintf("data (%d bytes) exceeds length %d", len(data), field.Length))
-	}
-	return padTo(data, field.Length), nil
-}
-
-func decodeASCII(field Field) ([]byte, error) {
-	data := make([]byte, 0, len(field.Value))
-	for _, r := range field.Value {
-		if r > 0x7F {
-			return nil, fieldErr(field.Name, fmt.Sprintf("character '%c' is not single-byte (ASCII only)", r))
-		}
-		data = append(data, byte(r)) //nolint:gosec // r <= 0x7F が保証済み
-	}
-	return data, nil
-}
-
-func decodeHex(field Field) ([]byte, error) {
-	cleaned := strings.ReplaceAll(field.Value, " ", "")
-	data, err := hex.DecodeString(cleaned)
-	if err != nil {
-		return nil, fieldErr(field.Name, "invalid hex: "+err.Error())
-	}
-	return data, nil
 }
 
 // padTo は data を length バイトまで 0x00 で右パディングする。

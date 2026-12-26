@@ -17,7 +17,7 @@
 
 - [x] 2-1 `feat(udp)`: domain・ソケット・送信・待ち受けを戻し、受信イベントを型付きポートにする。統合テストと、そのタスク・CI ジョブを戻す
 - [x] 2-2 `feat(udp)`: ターゲットの保存 (追加、変更、削除、並べ替え)
-- [ ] 2-3 `feat(udp)`: 入力の検証と送信の組み立て。`application/udp/field-validation.ts`、`send.ts`、`domain/udp/types.ts` のうち Go にない規則
+- [x] 2-3 `feat(udp)`: 入力の検証と送信の組み立て。`application/udp/field-validation.ts`、`send.ts`、`domain/udp/types.ts` のうち Go にない規則
 - [ ] 2-4 `feat(ui)`: まとめて反映する仕組みと受信履歴 ([design.md](design.md#イベント-サービス--画面))。MQTT でも使う。非同期呼び出しと失敗の通知の型も決める
 - [ ] 2-5 `feat(udp)`: 送信フォームと待ち受けフォーム
 - [ ] 2-6 `feat(udp)`: 受信ログ (`ui.List`) と 16 進表示の部品 (HTTP でも使う)

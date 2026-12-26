@@ -7,14 +7,6 @@ import (
 	cmn "github.com/f0reth/Wirexa/internal/domain"
 )
 
-func TestFieldTypeByteSize_VariableLength(t *testing.T) {
-	for _, ft := range []FieldType{FieldTypeString, FieldTypeBytes, "unknown"} {
-		if got := FieldTypeByteSize(ft); got != -1 {
-			t.Errorf("FieldTypeByteSize(%q) = %d, want -1", ft, got)
-		}
-	}
-}
-
 func TestSendRequest_Data(t *testing.T) {
 	fields := []Field{{Name: "id", Type: FieldTypeUint16, Value: "258"}, {Name: "s", Type: FieldTypeString, Length: 3, Value: "ab"}}
 	tests := []struct {
