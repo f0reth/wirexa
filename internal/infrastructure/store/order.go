@@ -3,6 +3,8 @@ package store
 import (
 	"slices"
 
+	"github.com/egoist/mygo/plugins/sqlite"
+
 	"github.com/f0reth/Wirexa/internal/domain"
 )
 
@@ -25,4 +27,27 @@ func moveBefore(ids []string, id, beforeID, resource string) ([]string, error) {
 		}
 	}
 	return slices.Insert(moved, to, id), nil
+}
+
+// stringsOf は、TEXT の列を 1 つだけ返す問い合わせの結果を返す。
+func stringsOf(tx *sqlite.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(rows.Values))
+	for i, row := range rows.Values {
+		out[i], _ = row[0].(string) //nolint:errcheck // STRICT の TEXT 列
+	}
+	return out, nil
+}
+
+// renumber は、ids の行の position を並びのとおりに振り直す。
+func renumber(tx *sqlite.Tx, table string, ids []string) error {
+	for position, id := range ids {
+		if _, err := tx.Execute("UPDATE "+table+" SET position = ? WHERE id = ?", position, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

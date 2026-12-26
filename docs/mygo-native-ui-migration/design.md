@@ -40,11 +40,9 @@ CREATE TABLE node (
   id        TEXT PRIMARY KEY,
   parent_id TEXT REFERENCES node(id) ON DELETE CASCADE,  -- NULL は最上位
   position  INTEGER NOT NULL,
-  kind      TEXT NOT NULL CHECK (kind IN ('folder', 'request')),
   name      TEXT NOT NULL,
   expanded  INTEGER NOT NULL DEFAULT 0,
-  request   TEXT,                                        -- kind = 'request' のときだけ JSON
-  CHECK ((kind = 'request') = (request IS NOT NULL))
+  request   TEXT                                         -- リクエストの JSON。NULL ならフォルダー
 ) STRICT;
 CREATE INDEX node_children ON node(parent_id, position);
 

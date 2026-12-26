@@ -152,23 +152,13 @@ func (o *Ordered[T]) requireChange(result sqlite.Result, err error, id string) e
 // Move は id を beforeID の前へ動かす。beforeID が空なら末尾へ動かす。
 func (o *Ordered[T]) Move(ctx context.Context, id, beforeID string) error {
 	return o.db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
-		rows, err := tx.Query("SELECT id FROM " + o.table + " ORDER BY position")
+		ids, err := stringsOf(tx, "SELECT id FROM "+o.table+" ORDER BY position")
 		if err != nil {
 			return err
 		}
-		ids := make([]string, len(rows.Values))
-		for i, row := range rows.Values {
-			ids[i], _ = row[0].(string) //nolint:errcheck // STRICT の TEXT 列
-		}
-		ids, err = moveBefore(ids, id, beforeID, o.resource)
-		if err != nil {
+		if ids, err = moveBefore(ids, id, beforeID, o.resource); err != nil {
 			return err
 		}
-		for position, id := range ids {
-			if _, err := tx.Execute("UPDATE "+o.table+" SET position = ? WHERE id = ?", position, id); err != nil {
-				return err
-			}
-		}
-		return nil
+		return renumber(tx, o.table, ids)
 	})
 }

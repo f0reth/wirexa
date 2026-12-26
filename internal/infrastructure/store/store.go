@@ -28,7 +28,7 @@ const (
 )
 
 // schemaVersion はスキーマの版。schema を変えたら増やす。データは移行しない。
-const schemaVersion = 3
+const schemaVersion = 4
 
 // openOptions の待ち時間は、ほかのツールが DB をロックしているときに起動を待つ長さになる。
 var openOptions = sqlite.OpenOptions{BusyTimeout: time.Second}
@@ -63,6 +63,16 @@ var schema = []string{
 		qos      INTEGER NOT NULL,
 		retain   INTEGER NOT NULL
 	) STRICT`,
+	// parent_id が NULL なら最上位。request が NULL ならフォルダーで、そうでなければリクエストの JSON。
+	`CREATE TABLE node (
+		id        TEXT PRIMARY KEY,
+		parent_id TEXT REFERENCES node(id) ON DELETE CASCADE,
+		position  INTEGER NOT NULL,
+		name      TEXT NOT NULL,
+		expanded  INTEGER NOT NULL DEFAULT 0,
+		request   TEXT
+	) STRICT`,
+	"CREATE INDEX node_children ON node (parent_id, position)",
 }
 
 // Outcome は起動時に開いた DB の由来。Opened 以外は利用者に知らせる。
