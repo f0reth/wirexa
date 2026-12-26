@@ -1,10 +1,9 @@
-// Command e2e-broker はフルスタック e2e (frontend/playwright.integration.config.ts) 用の
-// MQTT ブローカーを起動する。internal/integration の Go 統合テストと同じ mochi-mqtt を使う。
+// Command e2e-broker は、アプリを手で確かめるための MQTT ブローカーを起動する。
 //
-// テストがアプリ以外のクライアントとして publish したり、ブローカー側の障害を起こしたりできるよう、
+// アプリ以外のクライアントとして publish したり、ブローカー側の障害を起こしたりできるよう、
 // 操作用の HTTP も開く。
 //
-//	GET    /healthz                                    起動の確認 (Playwright の webServer.url)
+//	GET    /healthz                                    起動の確認
 //	GET    /clients                                    接続中のクライアントと、その購読を JSON で返す
 //	POST   /publish?topic=<t>&qos=<0-2>&retain=<bool>  本文をペイロードとして publish する
 //	POST   /disconnect-clients                         接続中のクライアントをすべて切る

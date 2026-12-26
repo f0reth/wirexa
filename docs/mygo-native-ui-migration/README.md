@@ -56,12 +56,12 @@ Wails v2 + SolidJS の Wirexa を、MyGo の native UI (package `ui`) だけの�
 
 ### 1. 土台
 
-- [ ] 1-1 `refactor!`: Wails を外して MyGo の空のウィンドウにする
+- [x] 1-1 `refactor!`: Wails を外して MyGo の空のウィンドウにする
   - 消す: `frontend/`、`wails.json`、`build/`、`tools/gen-events/`、`internal/adapters/`、`internal/integration/`、`internal/{domain,application,infrastructure}/{http,mqtt,udp,openapi}/`、`internal/application/store/`、`wails_emitter.go`、`window_manager.go`、`window_state.go`、`emitter.go`、`events.go`、`docs/openapi-feature-plan.md`。アイコンは先に `resources/icon.png` へ移す。
   - 残す: ログ、`domain` の共通エラー、`internal/testutil/`、`tools/e2e-broker/`、`LICENSE`。
-  - `main.go` / `app.go` / `mygo.json` / `Taskfile.yml` / `ci.yml` を MyGo 用に書き直す。統合テストのタスクとジョブは UDP で戻す。`release.yml` は 5-2 まで止める。
+  - `main.go` / `app.go` / `mygo.json` / `Taskfile.yml` / `ci.yml` を MyGo 用に書き直す。統合テストのタスクとジョブは UDP で戻す。`release.yml` は消し、5-2 で作り直す。保存先は、起動するだけで Wails 版のフォルダーに `crash.log` を書かないよう、ここで `v2` に変える。
   - `.gitignore` に `/.mygo/` と `mygo_windows_*.syso` を足す。`go.mod` に `wailsapp` が残っていないことを確かめる。
-- [ ] 1-2 `feat`: 起動と終了 (二重起動の防止、保存先、起動失敗のダイアログ、`App.Run` の後の後始末)
+- [ ] 1-2 `feat`: 起動と終了 (二重起動の防止、起動失敗のダイアログ、`App.Run` の後の後始末)
 - [ ] 1-3 `feat(store)`: SQLite を開く処理、スキーマ、破損時の復旧、設定とウィンドウ状態の保存。`atomic_write.go`、`json_file.go`、`json_store.go`、`quarantine.go` を消す
 - [ ] 1-4 `docs`: `native-ui.md`、`persistence.md`、`architecture.md`、`testing.md` を新しい設計に書き直す
 - [ ] 1-5 `feat(ui)`: 枠 (プロトコル切り替え、サイドバーと本体の分割、テーマ、通知、確認ダイアログ) と最初の view テスト
@@ -75,8 +75,8 @@ Wails v2 + SolidJS の Wirexa を、MyGo の native UI (package `ui`) だけの�
 ### 5. 仕上げ
 
 - [ ] 5-1 `test(ui)`: `e2e/ui/common/` の 5 spec 相当 (初期表示、切り替え、テーマの保存、キーボード操作)。アイコンボタンの `Label` と Tab 順を点検する
-- [ ] 5-2 `ci`: `release.yml` を `go tool mygo build` に置き換える
-- [ ] 5-3 `chore`: `licenses.tpl` と `task licenses` を Go だけにする。埋め込んだ Lucide (ISC) と SQLite を載せる
+- [ ] 5-2 `ci`: `release.yml` を `go tool mygo build` で作り直す (元は `git show main:.github/workflows/release.yml`)
+- [ ] 5-3 `chore`: `THIRD_PARTY_LICENSES.md` を作り直し、埋め込んだ Lucide (ISC) と SQLite を載せる
 - [ ] 5-4 `docs`: `.claude/skills/` の Wails / SolidJS 前提を直す。`http-local-file-access-hardening.md` を消す
 - [ ] 5-5 手動確認 (下の一覧) をすべて行い、この計画のディレクトリを消す
 

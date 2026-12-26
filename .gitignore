@@ -1,9 +1,4 @@
-build
-node_modules
-dist
-dist-e2e
-playwright-report
-test-results
-settings.local.json
-.mygo/
+/build/
+/.mygo/
 mygo_windows_*.syso
+settings.local.json

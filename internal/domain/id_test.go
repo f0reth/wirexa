@@ -73,7 +73,7 @@ func TestValidateID_Rejected(t *testing.T) {
 	}
 }
 
-// 上限のメッセージは maxIDLength から組み立てる。フロントエンドに届く文言を固定する。
+// 上限のメッセージは maxIDLength から組み立てる。画面に出る文言を固定する。
 func TestValidateID_TooLongMessage(t *testing.T) {
 	err := ValidateID(strings.Repeat("a", maxIDLength+1))
 	if err == nil || err.Error() != "invalid id: must be at most 128 characters" {

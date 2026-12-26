@@ -1,8 +1,0 @@
-/* オーバーレイ/カード/タイトル/アクションは共有 dialog.module.css を使用。
- * ここには確認ダイアログ固有のメッセージ本文のみを置く。 */
-.message {
-  font-size: 0.8125rem;
-  color: var(--color-muted-foreground);
-  line-height: 1.5;
-  margin: 0 0 1.25rem;
-}

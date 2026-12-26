@@ -28,7 +28,6 @@ task build                # package the app
 task test                 # all unit tests
 task lint                 # all linters
 task format               # format the code
-task go:test:integration  # integration tests (build tag `integration`)
 ```
 
 - For anything the Taskfile does not cover, call the tool directly, e.g. `go test ./internal/application/http/ -run TestName`.

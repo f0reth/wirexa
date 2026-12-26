@@ -2,9 +2,6 @@
 
 version: "3"
 
-vars:
-  FRONTEND_DIR: frontend
-
 tasks:
   default:
     desc: 利用可能なタスク一覧を表示
@@ -13,148 +10,57 @@ tasks:
     silent: true
 
   dev:
-    desc: 開発環境を起動する (wails dev)
+    desc: アプリを起動し、変更のたびにビルドし直して再起動する
     cmds:
-      - wails dev
+      - go tool mygo dev
 
   build:
-    desc: 本番ビルドを行う (wails build)
+    desc: アプリをパッケージする (build/ に出る)
     cmds:
-      - wails build
-
-  # --- Go ---
+      - go tool mygo build
 
   go:test:
-    desc: Go のユニットテストを実行する
+    desc: ユニットテストを実行する
     cmds:
       - go test ./...
 
   go:test:race:
-    desc: Go のユニットテストを -race 付きで実行する (cgo が必要。Windows では gcc)
+    desc: ユニットテストを -race 付きで実行する (cgo が必要。Windows では gcc)
     cmds:
       - go test -race ./...
 
-  go:test:integration:
-    desc: Go の統合テストを実行する (integration ビルドタグ)
-    cmds:
-      - go test -tags integration ./internal/integration/...
-
   go:vet:
-    desc: go vet を実行する
+    desc: go vet とネイティブ UI の検査を実行する
     cmds:
-      - go vet ./...
+      - go tool mygo vet
 
   go:lint:
     desc: golangci-lint を実行する
     cmds:
       - golangci-lint run
 
-  go:lint:integration:
-    desc: integration のファイルを lint 対象に実行する
-    cmds:
-      - golangci-lint run --build-tags integration ./internal/integration/...
-
   go:fmt:
-    desc: golanci-lint 経由で gofumpt を実行する
+    desc: golangci-lint 経由で gofumpt と goimports を実行する
     cmds:
       - golangci-lint fmt
 
-  go:generate:events:
-    desc: イベント名定数を再生成する
-    cmds:
-      - go generate ./internal/domain
-
-  wails:generate:
-    desc: Wails バインディングを再生成する
-    cmds:
-      - wails generate module
-
-  go:licenses:
-    desc: Go 依存パッケージのライセンス一覧を生成する
+  licenses:
+    desc: 依存パッケージのライセンス一覧を THIRD_PARTY_LICENSES.md にまとめる
     cmds:
       - go tool go-licenses report ./... --template licenses.tpl > THIRD_PARTY_LICENSES.md
 
-  # --- Frontend (bun) ---
-
-  frontend:install:
-    desc: フロントエンドの依存関係をインストールする
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun install
-
-  frontend:tsc:
-    desc: フロントエンドの型チェックを実行する
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run tsc
-
-  frontend:test:
-    desc: フロントエンドのユニットテストを実行する (vitest)
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run test
-
-  frontend:lint:
-    desc: フロントエンドの Lint を実行する (biome check)
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run lint
-
-  frontend:format:
-    desc: フロントエンドのコードを整形する (biome check --write)
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run format
-
-  frontend:ci:
-    desc: CI と同じ biome チェックを実行する
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run ci
-
-  frontend:test:e2e:
-    desc: UI e2e テストを実行する (フェイクバックエンド)
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run test:e2e
-
-  frontend:test:e2e:fullstack:
-    desc: フルスタック e2e テストを実行する (実 wails dev, Windows/ローカル専用)
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run test:e2e:fullstack
-
-  frontend:licenses:
-    desc: フロントエンド依存パッケージのライセンス一覧を追記する
-    dir: "{{.FRONTEND_DIR}}"
-    cmds:
-      - bun run licenses >> ../THIRD_PARTY_LICENSES.md
-
-  # --- まとめて実行 ---
-
-  licenses:
-    desc: Go とフロントエンドの依存パッケージのライセンス一覧を THIRD_PARTY_LICENSES.md にまとめる
-    cmds:
-      - task: go:licenses
-      - task: frontend:licenses
-
   test:
-    desc: Go とフロントエンドのユニットテストをまとめて実行する
+    desc: すべてのユニットテストを実行する
     cmds:
       - task: go:test
-      - task: frontend:test
 
   lint:
-    desc: Go とフロントエンドの Lint をまとめて実行する
+    desc: すべての Lint を実行する
     cmds:
       - task: go:vet
       - task: go:lint
-      - task: go:lint:integration
-      - task: frontend:lint
-      - task: frontend:tsc
 
   format:
-    desc: Go とフロントエンドのコードを整形する
+    desc: コードを整形する
     cmds:
       - task: go:fmt
-      - task: frontend:format
