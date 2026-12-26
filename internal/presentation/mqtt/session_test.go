@@ -75,7 +75,7 @@ func run(t *testing.T, test func(x *stateTest)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		conns := &fakeConns{scans: make(chan error)}
-		sc := New(func(events domain.Events) Connections { conns.events = events; return conns }, async.Go{})
+		sc := New(func(events domain.Events) Connections { conns.events = events; return conns }, nil, nil, async.Go{}, async.Go{})
 		x := &stateTest{Tester: ui.NewTester(func() { sc.c = ui.Current() }, 800, 600), t: t, sc: sc, conns: conns}
 		x.Frame()
 		test(x)

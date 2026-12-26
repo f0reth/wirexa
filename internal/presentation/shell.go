@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/f0reth/Wirexa/internal/presentation/async"
+	mqttui "github.com/f0reth/Wirexa/internal/presentation/mqtt"
 	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
 	"github.com/f0reth/Wirexa/internal/presentation/widgets"
 )
@@ -61,7 +62,7 @@ type Shell struct {
 }
 
 // NewShell は Shell を作る。saver は保存を、頼まれた順に実行する。
-func NewShell(theme Theme, saver async.Runner, udp *udpui.Screen) *Shell {
+func NewShell(theme Theme, saver async.Runner, mqtt *mqttui.Screen, udp *udpui.Screen) *Shell {
 	return &Shell{
 		theme:         theme,
 		saver:         saver,
@@ -69,7 +70,7 @@ func NewShell(theme Theme, saver async.Runner, udp *udpui.Screen) *Shell {
 		sidebarHidden: ui.NewSignal(false),
 		sidebarWidth:  ui.NewSignal[float32](defaultSidebarWidth),
 		screens: []screen{
-			placeholder("MQTT", widgets.IconRadio, "Brokers"),
+			{name: "MQTT", icon: widgets.IconRadio, sidebar: mqtt.Sidebar, main: mqtt.Main},
 			placeholder("HTTP", widgets.IconGlobe, "Requests"),
 			{name: "UDP", icon: widgets.IconWifi, sidebar: udp.Sidebar, main: udp.Main},
 		},

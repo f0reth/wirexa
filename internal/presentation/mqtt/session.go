@@ -28,8 +28,9 @@ type subscription struct {
 // session は 1 つのプロファイルの接続と、その表示。切断しても、つなぎ直しても、購読と履歴は残る。
 type session struct {
 	screen  *Screen
-	profile domain.Profile // 最後につないだときの設定
-	connID  string         // 最後に始めた接続
+	profile domain.Profile  // 最後につないだときの設定
+	connID  string          // 最後に始めた接続
+	next    *domain.Profile // 閉じ終わったら続けてつなぐ設定。なければ nil
 	state   *ui.Signal[domain.State]
 	subs    *ui.Signal[[]subscription] // 購読した順
 	history *ui.Signal[[]entry]        // 新しい順
@@ -66,6 +67,9 @@ func isNotFound(err error) bool {
 	return ok
 }
 
+// live は、閉じ終わっていない接続があるかを返す。
+func (x *session) live() bool { return x.state.Get() != domain.StateClosed }
+
 // connect は p につなぎ、前の接続の購読を引き継ぐ。つながっているか途中なら何もしない。
 func (x *session) connect(p domain.Profile) {
 	if x.state.Peek() != domain.StateClosed {
@@ -74,6 +78,10 @@ func (x *session) connect(p domain.Profile) {
 	var subs []domain.Subscription
 	for _, sub := range x.subs.Peek() {
 		subs = append(subs, sub.Subscription)
+	}
+	if err := p.Validate(); err != nil {
+		x.fail("Failed to connect to "+p.Name, err)
+		return
 	}
 	id, err := x.screen.conns.Connect(p.Config(), subs...)
 	if err != nil {
@@ -84,8 +92,19 @@ func (x *session) connect(p domain.Profile) {
 	x.state.Set(domain.StateConnecting)
 }
 
+// reconnect は、今の接続があれば閉じてから p につなぐ。
+func (x *session) reconnect(p domain.Profile) {
+	if x.live() {
+		x.disconnect()
+		x.next = &p
+		return
+	}
+	x.connect(p)
+}
+
 // disconnect は接続を閉じる。接続の途中なら打ち切る。閉じ終わると changed が呼ばれる。
 func (x *session) disconnect() {
+	x.next = nil
 	if x.state.Peek() >= domain.StateClosing {
 		return
 	}
@@ -108,6 +127,11 @@ func (x *session) changed(status *domain.ConnectionStatus) {
 		x.stopScan()
 		if status.Cause != nil {
 			x.fail("Connection to "+name+" failed", status.Cause)
+		}
+		if next := x.next; next != nil {
+			x.next = nil
+			x.connect(*next)
+			return
 		}
 	case domain.StateReconnecting:
 		if status.Cause != nil {

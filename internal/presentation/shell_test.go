@@ -8,7 +8,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	mqttdomain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
+	mqttui "github.com/f0reth/Wirexa/internal/presentation/mqtt"
+	"github.com/f0reth/Wirexa/internal/presentation/saved"
 	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
 )
 
@@ -31,16 +34,21 @@ type inline struct{}
 
 func (inline) Do(job func()) { job() }
 
-// noTargets は空の送信先の一覧。
-type noTargets struct{ udpui.Targets }
+// empty は何も保存していない保存先。
+type empty[T any] struct{ saved.Store[T] }
 
-func (noTargets) List(context.Context) ([]udpdomain.Target, error) { return nil, nil }
+func (empty[T]) List(context.Context) ([]T, error) { return nil, nil }
+
+type noProfile struct{ mqttui.LastProfile }
+
+func (noProfile) Load() (string, error) { return "", nil }
 
 func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 	t.Helper()
 	theme := &fakeTheme{}
-	udp := udpui.New(nil, func(udpdomain.Events) udpui.Listener { return nil }, noTargets{}, inline{}, inline{})
-	tt := ui.NewTester(NewShell(theme, inline{}, udp).View, 1000, 700)
+	udp := udpui.New(nil, func(udpdomain.Events) udpui.Listener { return nil }, empty[udpdomain.Target]{}, inline{}, inline{})
+	mqtt := mqttui.New(func(mqttdomain.Events) mqttui.Connections { return nil }, empty[mqttdomain.Profile]{}, noProfile{}, inline{}, inline{})
+	tt := ui.NewTester(NewShell(theme, inline{}, mqtt, udp).View, 1000, 700)
 	theme.tt = tt
 	t.Cleanup(func() {
 		if u := tt.Untracked(); len(u) > 0 {
@@ -54,7 +62,7 @@ func newTester(t *testing.T) (*ui.Tester, *fakeTheme) {
 func wantScreen(t *testing.T, tt *ui.Tester, name, title string) {
 	t.Helper()
 	for _, sc := range []struct{ name, title, main string }{
-		{"MQTT", "Brokers", "MQTT is not available yet"}, {"HTTP", "Requests", "HTTP is not available yet"}, {"UDP", "Targets", "Send Packet"},
+		{"MQTT", "Brokers", "Select a broker from the sidebar"}, {"HTTP", "Requests", "HTTP is not available yet"}, {"UDP", "Targets", "Send Packet"},
 	} {
 		shown := sc.name == name
 		if got := tt.Checked(sc.name); got != (shown && title != "") {

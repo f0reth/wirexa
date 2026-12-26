@@ -11,15 +11,19 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	mqttapp "github.com/f0reth/Wirexa/internal/application/mqtt"
 	"github.com/f0reth/Wirexa/internal/application/serial"
 	udpapp "github.com/f0reth/Wirexa/internal/application/udp"
 	"github.com/f0reth/Wirexa/internal/domain"
+	mqttdomain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
 	"github.com/f0reth/Wirexa/internal/infrastructure"
+	mqttinfra "github.com/f0reth/Wirexa/internal/infrastructure/mqtt"
 	"github.com/f0reth/Wirexa/internal/infrastructure/store"
 	udpinfra "github.com/f0reth/Wirexa/internal/infrastructure/udp"
 	"github.com/f0reth/Wirexa/internal/presentation"
 	"github.com/f0reth/Wirexa/internal/presentation/async"
+	mqttui "github.com/f0reth/Wirexa/internal/presentation/mqtt"
 	udpui "github.com/f0reth/Wirexa/internal/presentation/udp"
 )
 
@@ -34,12 +38,16 @@ const (
 // saveTimeout は、閉じるときに残りの保存を待つ上限。
 const saveTimeout = 5 * time.Second
 
+// mqttTimeout は、MQTT の切断を待つ上限。
+const mqttTimeout = 3 * time.Second
+
 // app は各層を組み立てたアプリ全体。window は main スレッドだけで触る。
 type app struct {
 	logger domain.Logger
 	store  *store.Store
 	// saver は画面からの保存を順に実行する。
 	saver  *serial.Queue
+	mqtt   *mqttapp.Connections
 	udp    *udpapp.Listener
 	window *mygo.Window
 	// outcome は DB をどう開いたか。
@@ -93,12 +101,16 @@ func createDataDirs(base string) (dir, logs string, err error) {
 
 func (a *app) openWindow() {
 	a.reportOutcome()
+	mqtt := mqttui.New(func(events mqttdomain.Events) mqttui.Connections {
+		a.mqtt = mqttapp.NewConnections(mqttinfra.NewPahoClientFactory(mqttinfra.MQTTClientConfig{}), events, a.logger)
+		return a.mqtt
+	}, mqttapp.NewProfiles(a.store.MQTTProfiles()), lastProfile{a.store}, async.Go{}, a.saver)
 	socket := udpinfra.NewSocket()
 	udp := udpui.New(udpapp.NewSender(socket, a.logger), func(events udpdomain.Events) udpui.Listener {
 		a.udp = udpapp.NewListener(socket, events, a.logger)
 		return a.udp
 	}, udpapp.NewTargets(a.store.UDPTargets()), async.Go{}, a.saver)
-	shell := presentation.NewShell(theme{store: a.store}, a.saver, udp)
+	shell := presentation.NewShell(theme{store: a.store}, a.saver, mqtt, udp)
 	a.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Wirexa",
 		Width:     defaultWindowWidth,
@@ -157,7 +169,10 @@ func (a *app) showWindow() {
 
 // close はウィンドウが閉じた後の後始末をする。終わるまで次の起動が待たされるので、待つ処理には上限を付ける。
 func (a *app) close() {
-	if a.udp != nil { // ウィンドウを開く前に終了したときはない。
+	if a.mqtt != nil && !a.mqtt.Shutdown(mqttTimeout) { // ウィンドウを開く前に終了したときはない。
+		a.logger.Error("MQTT connections did not close in time", "source", "app")
+	}
+	if a.udp != nil {
 		a.udp.StopAll()
 	}
 	if err := a.store.Close(); err != nil {

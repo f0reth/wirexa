@@ -4,10 +4,12 @@ package mqttui
 import (
 	"context"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	domain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	"github.com/f0reth/Wirexa/internal/presentation/async"
+	"github.com/f0reth/Wirexa/internal/presentation/saved"
 )
 
 const (
@@ -16,6 +18,13 @@ const (
 	// maxHistory と maxTopics は、接続ごとに画面に残すメッセージとトピックの上限。
 	maxHistory = 5000
 	maxTopics  = 500
+)
+
+var (
+	page     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12))
+	row      = s.Of(s.Width(s.Fill), s.Gap(12), s.Align(s.Center))
+	centered = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center))
+	muted    = s.Of(s.TextColor(s.Palette.TextMuted))
 )
 
 var _ domain.Events = (*Screen)(nil)
@@ -39,9 +48,10 @@ type foundTopic struct{ connID, topic string }
 
 // Screen は MQTT の画面。Events のメソッドだけは、どの goroutine からでも呼べる。
 type Screen struct {
-	c      *ui.Context
-	conns  Connections
-	runner async.Runner
+	c        *ui.Context
+	conns    Connections
+	runner   async.Runner
+	profiles *profileList
 	// queue は、購読の変化と受信の前後関係を保つため、状態と受信を同じ列に並べる。
 	queue    *async.Queue[event]
 	topics   *async.Queue[foundTopic]
@@ -51,13 +61,38 @@ type Screen struct {
 }
 
 // New は Screen を作る。connect は、通知を events に送る Connections を作る。
-func New(connect func(events domain.Events) Connections, runner async.Runner) *Screen {
+// runner は通信を実行し、saver はプロファイルなどの読み書きを頼まれた順に実行する。
+func New(connect func(events domain.Events) Connections, profiles saved.Store[domain.Profile], last LastProfile, runner, saver async.Runner) *Screen {
 	sc := &Screen{runner: runner, sessions: map[string]*session{}, dropped: ui.NewSignal(0)}
 	post := func(fn func()) { sc.c.Post(fn) }
 	sc.queue = async.NewQueue(maxQueued, post, sc.apply)
 	sc.topics = async.NewQueue(maxQueued, post, sc.applyTopics)
 	sc.conns = connect(sc)
+	sc.profiles = newProfileList(sc, profiles, last, saver)
 	return sc
+}
+
+// Sidebar はプロファイルの一覧を作り、保存したものを読み込む。
+func (sc *Screen) Sidebar() { sc.profiles.view() }
+
+// Main は選んだブローカーの画面を作る。
+func (sc *Screen) Main() {
+	sc.c = ui.Current()
+	// ダイアログで宛先を変えたら、宛先の欄も読み直す。
+	type key struct {
+		id     string
+		edited int
+	}
+	ui.DynamicOn(func() key { return key{sc.profiles.Selected.Get(), sc.profiles.edited.Get()} }, func(k key) {
+		p, ok := sc.profiles.Find(k.id)
+		if !ok {
+			ui.Column().Style(centered).Children(func() {
+				ui.Text("Select a broker from the sidebar, or add one").Style(muted)
+			})
+			return
+		}
+		ui.Column().Style(page).Children(func() { sc.connectionBar(sc.session(p.ID), p) })
+	})
 }
 
 // ConnectionChanged は接続の状態を画面に反映する。
@@ -81,6 +116,12 @@ func (sc *Screen) session(profileID string) *session {
 		sc.sessions[profileID] = x
 	}
 	return x
+}
+
+// forget は削除されたプロファイルの接続を閉じ、状態を捨てる。
+func (sc *Screen) forget(profileID string) {
+	sc.session(profileID).disconnect()
+	delete(sc.sessions, profileID)
 }
 
 // find は接続 connID の session を返す。つなぎ直す前の接続なら nil を返す。
