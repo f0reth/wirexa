@@ -11,6 +11,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// ウィンドウを最小にしたときの、画面を切り替えるバーを除いた大きさ。
+const (
+	SmallestWidth  = 752
+	SmallestHeight = 600
+)
+
 // Tester は画面を操作し、見えるものを確かめる。操作できなければ、その場でテストを失敗にする。
 type Tester struct {
 	*ui.Tester
@@ -26,7 +32,7 @@ func Run(t *testing.T, build func(t *testing.T) (sidebar, main func(), test func
 		x := &Tester{T: t, Tester: ui.NewTester(func() {
 			ui.Row().Style(fill, s.Gap(12), s.Padding(12)).Children(func() {
 				ui.Column().Style(s.Width(240), s.Height(s.Fill)).Children(sidebar)
-				ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(main)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(main)
 			})
 		}, 1000, 700)}
 		x.Settle()

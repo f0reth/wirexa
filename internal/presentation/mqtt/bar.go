@@ -8,7 +8,7 @@ import (
 )
 
 var barStyle = s.Of(
-	s.Width(s.Fill), s.Gap(12), s.Padding(8, 12), s.Align(s.Center), s.Radius(8), s.Background(s.Palette.Surface),
+	s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Padding(8, 12), s.Align(s.Center), s.Radius(8), s.Background(s.Palette.Surface),
 )
 
 func stateText(state domain.State) string {

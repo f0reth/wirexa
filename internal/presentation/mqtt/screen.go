@@ -19,13 +19,14 @@ const (
 	maxHistory = 5000
 	maxTopics  = 500
 
-	defaultSubsWidth    = 280
+	defaultSubsWidth    = 32 // 全体に対する割合 (%)
 	defaultDetailHeight = 220
 )
 
 var (
-	page     = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12))
-	row      = s.Of(s.Width(s.Fill), s.Gap(12), s.Align(s.Center))
+	page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12))
+	// row は、入りきらない分を次の行へ送る。
+	row      = s.Of(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Align(s.Center))
 	centered = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center))
 	muted    = s.Of(s.TextColor(s.Palette.TextMuted))
 )
@@ -61,7 +62,7 @@ type Screen struct {
 	sessions map[string]*session // プロファイルの ID で引く
 	dropped  *ui.Signal[int]     // 溜めきれずに捨てたメッセージの数
 	lastID   int
-	// subsWidth と detailHeight は、購読の欄の幅と詳細の欄の高さ。
+	// subsWidth は購読の欄の幅の割合 (%)、detailHeight は詳細の欄の高さ。
 	subsWidth, detailHeight *ui.Signal[float32]
 }
 

@@ -383,3 +383,24 @@ func TestShownText(t *testing.T) {
 		t.Errorf("長い 16 進: %d 行, %t", strings.Count(got, "\n")+1, cut)
 	}
 }
+
+// ウィンドウを最小にしても、どの操作もはみ出さずに押せる。
+func TestScreen_FitsSmallestWindow(t *testing.T) {
+	run(t, func(x *screenTest) {
+		x.Resize(uitest.SmallestWidth, uitest.SmallestHeight)
+		x.Settle()
+		x.Fill("Port", "1")
+		x.Click("fixed")
+		x.Click("Add Field")
+		x.Choose("Field 1 type", "uint8")
+		x.Click("Delete field 1")
+		x.Click("Send Packet")
+		x.Click("Listen")
+		x.Fill("Port", "9100")
+		x.Click("Start Listening")
+		x.receive("payload")
+		x.Click("Copy")
+		x.Click("Clear")
+		x.Click("Stop")
+	})
+}

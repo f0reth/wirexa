@@ -38,7 +38,7 @@ func (a address) profile(p domain.Profile) domain.Profile {
 
 // view は入力欄を作る。スキームを選び直すと、ポートはその既定になる。
 func (a address) view(disabled func() bool, submit func()) {
-	ui.Row().Style(s.Grow(1), s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Grow(1), s.MinWidth(300), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Select(a.scheme, domain.Schemes).Label("Broker scheme").Disabled(disabled).Style(s.Width(90))
 		ui.TextInput(a.host).Placeholder("localhost").OnSubmit(submit).Label("Broker host").Disabled(disabled).
 			Style(s.Grow(1), s.MinWidth(0))

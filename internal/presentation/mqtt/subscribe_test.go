@@ -11,6 +11,7 @@ import (
 
 	domain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	"github.com/f0reth/Wirexa/internal/presentation/async"
+	"github.com/f0reth/Wirexa/internal/presentation/uitest"
 )
 
 // connected は Alpha につないだ画面を操作する。
@@ -192,4 +193,17 @@ func TestPreview(t *testing.T) {
 			t.Errorf("preview(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// ウィンドウを最小にしても、どの操作もはみ出さずに押せる。
+func TestScreen_FitsSmallestWindow(t *testing.T) {
+	connected(t, func(x *screenTest) {
+		x.Resize(uitest.SmallestWidth, uitest.SmallestHeight)
+		x.Settle()
+		x.receive("a=1")
+		x.Fill("Topic", "b")
+		for _, name := range []string{"Subscribe", "Mute a", "Unsubscribe a", "Auto", "Copy payload", "Clear", "Disconnect"} {
+			x.Click(name)
+		}
+	}, "a")
 }

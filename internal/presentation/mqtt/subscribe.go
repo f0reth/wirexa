@@ -28,7 +28,7 @@ func qosOf(value string) byte { return value[0] - '0' }
 
 // subscribeView は購読の一覧と、受信したメッセージを並べる。
 func (sc *Screen) subscribeView(x *session) {
-	ui.Split(sc.subsWidth,
+	ui.SplitPercent(sc.subsWidth,
 		func() { ui.Column().Style(panel).Children(x.subscriptionsView) },
 		func() {
 			ui.SplitVertical(sc.detailHeight,
@@ -36,7 +36,7 @@ func (sc *Screen) subscribeView(x *session) {
 				func() { ui.Column().Style(panel).Children(x.detailView) },
 			).Second().Reset(defaultDetailHeight).Label("Resize the message details").Style(s.Width(s.Fill), s.Height(s.Fill))
 		},
-	).Reset(defaultSubsWidth).Label("Resize the subscriptions").Style(s.Width(s.Fill), s.Grow(1))
+	).Reset(defaultSubsWidth).Limits(ui.SplitLimits{FirstMin: 200, SecondMin: 240}).Label("Resize the subscriptions").Style(s.Width(s.Fill), s.Grow(1))
 }
 
 func (x *session) subscriptionsView() {
