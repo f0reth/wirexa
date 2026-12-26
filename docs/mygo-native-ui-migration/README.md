@@ -63,7 +63,7 @@ Wails v2 + SolidJS の Wirexa を、MyGo の native UI (package `ui`) だけの�
   - `.gitignore` に `/.mygo/` と `mygo_windows_*.syso` を足す。`go.mod` に `wailsapp` が残っていないことを確かめる。
 - [x] 1-2 `feat`: 起動と終了 (二重起動の防止、起動失敗のダイアログ、`App.Run` の後の後始末)
 - [x] 1-3 `feat(store)`: SQLite を開く処理、スキーマ、破損時の復旧、設定とウィンドウ状態の保存。`atomic_write.go`、`json_file.go`、`json_store.go`、`quarantine.go` を消す
-- [ ] 1-4 `docs`: `native-ui.md`、`persistence.md`、`architecture.md`、`testing.md` を新しい設計に書き直す
+- [x] 1-4 `docs`: `native-ui.md`、`persistence.md`、`architecture.md`、`testing.md` を新しい設計に書き直す
 - [ ] 1-5 `feat(ui)`: 枠 (プロトコル切り替え、サイドバーと本体の分割、テーマ、通知、確認ダイアログ) と最初の view テスト
 
 ### 2〜4. プロトコル

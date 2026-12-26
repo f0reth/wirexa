@@ -1,30 +1,49 @@
 # Persistence
 
-> **Outdated.** The new design stores everything in one SQLite database instead of JSON files. Until this file is rewritten, follow `docs/mygo-native-ui-migration/design.md`.
+Everything the user makes is in one SQLite database, through MyGo's SQLite plugin (`internal/infrastructure/store/`). There are no JSON data files.
 
-## Storage locations
+## Locations
 
-- **All persistent state lives under a `v2` directory**: `%AppData%\Wirexa\v2\` (`%AppData%\Wirexa Dev\v2\` under `go tool mygo dev`). `app.go` takes the default user data directory, appends `v2`, creates it, and calls `mygo.App.SetPath(mygo.PathUserData, …)` before `App.Run`, so MyGo's own `window-state.json` lands there too. Logs go to `v2\logs` (built from that path, not from `mygo.PathLogs`, which does not follow the override). Paths are resolved in `app.go` and passed down — lower layers do not call MyGo. What sits directly in `%AppData%\Wirexa\` belongs to the Wails app on `main`: never read, write or migrate it. Temp files of cut-off HTTP responses go to the cache directory, also under `v2`: `%LocalAppData%\Wirexa\v2\http-sessions`, built in `app.go` from `mygo.PathCache`. The startup sweep deletes every session directory there without checking whether its owner is alive, so the directory must not be shared with the Wails app (`%LocalAppData%\Wirexa\http-sessions`), which can run at the same time.
+```
+%AppData%\Wirexa\                 the Wails app's data: never read, write or migrate it
+%AppData%\Wirexa\v2\
+  wirexa.db
+  wirexa.db.bak                   the database as it was when the app last started
+  wirexa.db.<reason>              a database that was set aside, never deleted by the app
+  logs\                           wirexa.log, crash.log
+%LocalAppData%\Wirexa\v2\         temp files that can be thrown away
+```
 
-## Boundaries between domain types and persistence
+`go tool mygo dev` uses `Wirexa Dev` instead of `Wirexa`. `app.go` points `mygo.PathUserData` and `mygo.PathLogs` at `v2` before anything is written; `PathLogs` does not follow `PathUserData` by itself.
 
-- **Domain types are plain business values.** There is no RPC any more, so domain types need no json tags for a wire format; they carry no infrastructure-internal state such as paths or temporary handles, and no UI state (selection, expansion, drafts — that is presentation state).
-- **The persistence format is owned by the `storedXxx` DTOs in the infrastructure repositories** (`http/stored_collection.go`, `http/sidebar_layout_repository.go`, `mqtt/profile_repository.go`, `udp/target_repository.go`). The reference for the stored format is each package's `testdata/*.golden.json`.
-- **A stored DTO never embeds a domain type at any depth.** The only exception is named basic types such as `udpdomain.PayloadEncoding`. `testutil.AssertNoTypesFrom` checks this.
-- **When you add a field to a domain type** that is persisted, also add it to the stored DTO and the conversion functions (`toStoredXxx` / `fromStoredXxx` and the like). A forgotten field is caught by the round-trip tests that fill every field with `testutil.Populate` (`*_RoundTripKeepsEveryField` in each repository), with no change to the tests. A field that is deliberately not persisted is listed, with the reason, in the function that adjusts the round-trip test's expected value (e.g. `persistedCollection`).
+## Opening the database
 
-## Classification of stored data and recovery policy
+`store.Open` decides what to do; its tests cover every row.
 
-Stored data falls into three classes, which decide what happens when a file is corrupt or cannot be read. The full table (when corrupt / when quarantine fails / other read failure, per class) is defined only in the doc comment of `internal/application/store/recovery.go`. Read it before changing persistence or startup loading.
+| At startup | What happens | The user is told |
+|---|---|---|
+| Healthy | Copied to `.bak`, then used | no |
+| No database and no backup | Created | no |
+| Corrupt (`SQLITE_CORRUPT`, `SQLITE_NOTADB`, or `quick_check` finds something) | Set aside, then restored from `.bak`, or created empty when that is unusable | yes |
+| Missing or empty, with a backup | Restored from `.bak`: the app ended halfway through a recovery | yes |
+| Another schema version | Set aside, then created empty | yes |
+| Cannot be opened, read or written (permissions, lock, I/O) | Nothing is changed and the app does not start | yes |
 
-- **Required** (created by the user, cannot be regenerated): `collections/*.json`, `mqtt-profiles/*.json`, `udp-targets/*.json` (`JSONStore`, one file per entity). A bad file is skipped and the rest loads.
-- **Best effort** (cannot be regenerated, but work can continue without it): `mqtt-presets.json`. Starts empty.
-- **Regenerable** (can be rebuilt from other data or defaults): `sidebar_layout.json` (← collections), `ui-state.json` (← defaults: theme, last MQTT profile, list orders, expanded folders, active request).
+- **"Cannot be read" is never treated as "does not exist" or "corrupt".**
+- `sqlite.Open` succeeds on a corrupt file, and a read-only file opens and reads normally. So startup runs `quick_check` and writes `user_version` back once.
+- `wirexa.db-journal` moves together with its database. Left behind, SQLite would apply it to the database put in its place.
+- Files are replaced by writing a temp file, syncing it and renaming it.
 
-Rules:
+## Schema
 
-- `__root__`, which is created automatically at startup, is not recreated as long as its file exists, whether quarantine failed or the file could not be read.
-- Corruption (`domain.ErrCorruptData`, not parseable as JSON) and read failure (I/O error) are distinguished, and only corrupt files are quarantined. The classification is decided in one place, `infrastructure.ReadJSONFile`.
-- Quarantine always goes through `infrastructure.QuarantineFile` (`<path>.corrupt`, or `<path>.corrupt.<unixnano>` if that already exists).
-- "Could not be read" is never treated as "does not exist". Before automatically creating required data, confirm that the file is really absent (`CollectionRepository.Exists`).
-- Single-file best effort / regenerable data is read by passing a policy (`PolicyBestEffort` / `PolicyRegenerable`) to `store.LoadSingleFile`.
+- The statements are in `schema` in `store.go`. **When you change them, raise `schemaVersion`.** Data is not migrated: the old database is set aside. This must be reconsidered before the app is distributed.
+- Tables are `STRICT`. Foreign keys are on.
+- `setting` holds single values by key, such as the window's place (`windowStates`).
+
+## Reading and writing
+
+- **One operation is one `TransactionFunc`.** If it fails, SQLite puts everything back; do not write code that undoes or reconciles.
+- Repositories return what is stored, and nothing above them caches it. After a change, read the list again and hand the screen the whole of it.
+- Do not call the database on the main thread, except from `OnClose` and `WindowStateStore`, which must finish before the process ends (`docs/native-ui.md`). A commit takes about 2 ms.
+- **Domain types have no json tags and know nothing of the storage format.** What is stored as JSON goes through a DTO in `store/` that embeds no domain type, with a golden file for the format and a round-trip test that fills every field.
+- Passwords and bearer tokens are stored as plain text.

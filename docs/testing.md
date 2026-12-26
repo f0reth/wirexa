@@ -1,8 +1,35 @@
 # Testing
 
-- Unit tests are colocated with the code (`*_test.go`). Add a regression test with every fix.
-- **View tests** replace both the frontend unit tests and the Playwright UI e2e. `ui.NewTester(view, width, height)` runs a view without a window, as fast as a unit test: `tt.Click("Send")`, `tt.Type("…")`, `tt.Key(ui.Ctrl, ui.KeyS)`, `tt.HasText(…)`, `tt.Texts()`, `tt.RightClick` / `tt.ChooseMenuItem`, `tt.SetDark`, `tt.Image()` for snapshots. Elements are found by their text or `Label`. Give the screen fake use-case ports — presentation defines the ports, so a test needs neither application nor infrastructure.
-- A view test asserts on both sides: the state/port calls it caused and what the view now shows.
-- Async paths (`go` + `Window.Update`) are tested by calling the same state-changing function the `Update` closure calls, then `tt.Frame()`; keep that function separate from the goroutine plumbing so it is reachable.
-- **Integration tests** (`internal/integration/`, `integration` build tag) cover the real backend across layers. MQTT tests embed a mochi-mqtt broker (`tools/e2e-broker` starts the same broker standalone for manual checks).
-- There is no browser-driven e2e on this branch. What a view test cannot cover (real window, GPU, IME, OS dialogs) is checked by running `task dev`.
+Tests are colocated with the code (`*_test.go`). Add a regression test with every fix.
+
+| What | How | Command |
+|---|---|---|
+| Domain, application | Unit tests with fakes of the domain's ports | `task test` |
+| Storage | The real SQLite, opened with `store.Open` in `t.TempDir()`, not a fake | `task test` |
+| Screens | View tests with `ui.NewTester` | `task test` |
+| Startup and shutdown | The built app in a real window (`window` build tag, Windows only; windows appear on screen) | `task go:test:window` |
+| Across layers | Services called directly against embedded servers (`integration` build tag). Comes back with the first protocol | — |
+| IME, OS dialogs, feel | By hand | `task dev` |
+
+CI runs the unit tests on Ubuntu with `-race`, and the unit and window tests on Windows, which is what we ship for.
+
+## View tests
+
+`ui.NewTester(view, width, height)` runs a view without a window: `tt.Click("Send")`, `tt.Type("…")`, `tt.Key(ui.Ctrl, ui.KeyS)`, `tt.HasText(…)`. Elements are found by their text or `Label`. Presentation defines the ports it calls, so give it fakes.
+
+- Check both sides: which port calls were made, and what the view now shows.
+- End with `tt.Untracked()` being empty: it lists reads that will never update.
+- Time does not pass by itself. `tt.Advance(d)` runs `Context.After` timers.
+- For events that arrive on goroutines, call the function that applies a batch directly, then `tt.Frame()`.
+
+## Concurrency
+
+- Run with `-race` what goroutines share: `task go:test:race` (needs gcc on Windows).
+- Do not wait with a fixed `time.Sleep` for something to happen. Block a fake on a channel to hold a state, and poll with a deadline for a result.
+- Confirm that a new test can fail: break the code it guards and see it fail.
+
+## Real windows
+
+`lifecycle_windows_test.go` starts the app with its own name and `%AppData%`, so it touches neither the user's data nor a running Wirexa. It sends messages only to windows of the process it started. Keep both when adding cases.
+
+`tools/e2e-broker` starts an MQTT broker for checks by hand, with HTTP endpoints to publish, drop clients and refuse subscriptions.

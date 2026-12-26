@@ -14,7 +14,7 @@
 | Changing `internal/presentation/`, the window, startup or shutdown | `docs/native-ui.md` |
 | Changing stored data, domain types that are persisted, storage paths or startup loading | `docs/persistence.md` |
 | Writing or changing tests | `docs/testing.md` |
-| Working on a migration step, or touching leftover Wails code | `docs/mygo-native-ui-migration/` (`README.md` for the plan and what is left, `design.md` for the target design; it wins over the other docs where they differ) |
+| Working on a migration step | `docs/mygo-native-ui-migration/` (`README.md` for the plan and what is left, `design.md` for the target design; it wins over the other docs where they differ) |
 
 Dependency direction: presentation → domain ← application, infrastructure. Only `internal/presentation/` imports `mygo/ui`; `domain` and `application` never import MyGo.
 

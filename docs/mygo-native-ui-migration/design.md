@@ -69,7 +69,7 @@ CREATE TABLE setting      (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 - 変更の後は、ツリーの一覧 (リクエストの中身を除く) を読み直して画面に渡す。画面側でツリーを継ぎはぎしない。中身は開くときに読む。
 - 移動は `Move(id, parentID, beforeID)` の 1 つだけ。今の 3 経路 (`MoveItem` / `MoveSidebarEntry` / `MoveItemToSidebar`) をまとめる。`beforeID` は、その前に置く兄弟の ID で、空なら末尾 (S3)。並びの番号を使わないので、位置の補正は要らない。自分の子孫への移動は拒否する。
 - DB の呼び出しは main スレッドで行わない。画面からの変更は 1 本の goroutine で順に実行し、連続した操作の順序を保つ。
-- リポジトリのテストは、フェイクではなく `:memory:` の実物で行う。
+- リポジトリのテストは、フェイクではなく `t.TempDir()` に開いた実物で行う。
 
 実測 (このプラグインを `CGO_ENABLED=0` の `go test` で実行、Windows): 20 KB の行を 100 回コミットして約 240 ms、つまり 1 回約 2.4 ms。自動保存に十分なので、ジャーナルは既定の `DELETE` のままにする (`-wal` / `-shm` ができず、1 ファイルで済む)。外部キーは既定で有効。
 
@@ -148,7 +148,7 @@ S5 で確かめ、この方式に決めた。
 
 | 種類 | 方法 |
 |---|---|
-| domain / application | ユニットテスト。保存は `:memory:` の SQLite |
+| domain / application | ユニットテスト。保存は `t.TempDir()` に開いた SQLite |
 | 画面 | `ui.NewTester`。ポートの呼び出しと表示の両方を確かめ、`tt.Untracked()` が空であることも見る |
 | 統合 (`integration` タグ) | サービスを直接呼ぶ。MQTT は組み込みの mochi-mqtt |
 | 実ウィンドウ | [手動確認の一覧](README.md#手動確認の一覧) |

@@ -1,27 +1,65 @@
 # Native UI
 
-> **Outdated.** The rules below describe the immediate-mode `ui` before MyGo 1.0. We build on 1.0, where a view runs once and state is signals. Until this file is rewritten, follow `docs/mygo-native-ui-migration/design.md` and `go doc`.
-
 Rules for `internal/presentation/` and for the window and app lifecycle.
 
-## Native UI rules
+## Views and signals
 
-MyGo's UI is immediate mode: the view is a function of state that MyGo calls on the main thread for every frame (after input, after `Window.Update`, while something animates). Elements live for one frame; the state that lasts is ours.
+A view runs **once**, on the main thread, and makes elements that last. What changes later is bound to signals. (Articles and code for MyGo 0.x show an immediate-mode API that no longer exists.)
 
-- **State lives in structs, the view only reads it.** Each screen has a state struct (`type mqttScreen struct{…}`) with a `view(c *ui.Context)` method. Anything that must outlive a frame (routers, selections, drafts, fetched data) is a field created once with the state — never create it inside `view`.
-- **Events are questions asked while building**: `if ui.Button(c, "Send").Clicked() { s.send() }`. Widgets that edit a value take a pointer (`ui.TextInput(c, &s.url)`); use `Changed()` / `Submitted()` for the work that follows.
-- **Never block in the view.** No network, file I/O or waiting on a mutex/channel inside `view` or a click handler. Start a goroutine and bring the result back with `win.Update(func() { s.resp, s.err = resp, err })`, which runs on the main thread and draws a new frame. This applies to `mygo.Dialog.*` too: its methods block until the user answers, so call them from a goroutine.
-- **Presentation state is touched on the main thread only** — in the view, or inside `Window.Update`. That is what makes it lock-free. `Window.Invalidate` (redraw only) is for state guarded some other way; prefer `Update`.
-- **Domain events reach the UI through typed output ports**, one interface per protocol in `domain/<proto>/` with a method per event (received UDP datagram, MQTT connected / message / …). There is no string-named `Emit(event, data any)`. The implementation lives in presentation: it is called on whatever goroutine the service is on and applies the event to the screen state via `Window.Update`. A port method must return without waiting for the main thread — services call it while holding their own locks — so it only queues the event, and a flush applies the queue in one `Update` (`docs/mygo-native-ui-migration/design.md`). Services stay unaware of the UI.
-- **Do not mutate what a loop is building.** Deleting from a slice inside the loop that builds its rows reads past the end; record the index and change the slice after the loop.
-- **Give dynamic children a `Key`** (`ui.Row(c).Key(item.ID)`) when siblings can be inserted, deleted or reordered, so focus/scroll/edit state follows the item. Duplicate keys under one parent are a bug: the app logs them and `ui.Tester` panics.
-- **Large collections use the virtualized widgets** (`List`, `Table`, `Tree`, `Outline`), which build only the rows in view — MQTT messages, UDP logs, response bodies and collection trees must not be built row by row in a plain `Column`. The kept-message limits still apply in the application layer.
-- **Derived state belongs to application or the state struct, not the view.** Compute a filtered list when its inputs change (`Changed()`), not on every frame.
-- **Prefer MyGo's widgets** (tabs, split view, sidebar, select, combobox, dialog, toast, context menu, find bar, …) before writing a custom one; put custom widgets in `presentation/widgets/`.
-- **Name elements for tests and screen readers**: an element without text (icon button, input) gets a `Label`, which is also how `ui.Tester` finds it.
+- **State lives in a struct per screen**, whose fields are signals (`ui.NewSignal`, `ui.NewSignalFunc(v, nil)` for slices and structs that `==` does not compare). Its `view()` method builds the elements.
+- **Read with `Get` inside a binding, a memo or a `Watch` compute; read with `Peek` in handlers.** A `Get` in the body of a view runs once and never updates: pass `func() string { return … s.name.Get() … }` instead of the value. `tt.Untracked()` finds these in tests.
+- **What appears and disappears** goes in `ui.Show(cond, then, otherwise)`; rows go in `ui.For(items, key, row)`. A plain `if` or `for` over a signal's value in a view is evaluated once.
+- **Derive with `ui.NewMemo` / `NewMemoFunc`** (a filtered list, a count, whether a button is enabled). Do not keep a second signal in step by hand.
+- **React with `ui.Watch(compute, func(now, prev))`** when a change must cause work, such as saving.
+- **Replace slices and maps, do not edit them in place**: a signal's value may be in use by the list showing it.
+- **Large collections use `ui.List`, `ui.Table` or `ui.Tree`**, which make only the rows in view. Rows of one height use `RowHeight`; logs that follow the newest row use `FollowEnd`, which stops while the user has scrolled away.
+- **Keys are stable IDs**, never indexes, so that focus, selection and scrolling follow the item.
+- **Colors come from the theme** (`s.Palette.…` in styles, `c.Theme()` in bindings). Never hard-code them.
+- **An element without text gets a `Label`**: screen readers and `ui.Tester` find it by that.
+- Prefer MyGo's widgets to writing one. Our own go in `presentation/widgets/`.
 
-## Window and app lifecycle
+## Goroutines and the main thread
 
-- One main window: `mygo.NewWindow(mygo.WindowOptions{Title: "Wirexa", StateKey: "main", Content: ui.View(root.view), …})`. `StateKey` makes MyGo restore the window's size and position; it keeps that in its own `window-state.json` in the user data directory, which we never read or write.
-- Closing needs no confirmation (nothing holds unsaved work), so there is no equivalent of the Wails `beforeClose` / `ConfirmQuit` two-step. Shutdown work (stop MQTT, UDP listeners and running HTTP requests, clean temp files) runs from the app's quit listeners. Listeners run on the main thread and must not wait on it.
-- Light/dark follows the desktop through `c.Theme()`; a saved preference is applied with `mygo.Theme.SetSource` before `App.Run`.
+- **Signals are touched on the main thread only**: in views, handlers and functions run by `Window.Update`, `Context.Post` or `Context.After`. That is why presentation has no locks.
+- **Never block the main thread.** Network, files, the database and `mygo.Dialog.*` (which waits for the user) run in a goroutine that posts the result back. Take the context with `ui.Current()` before starting the goroutine; it panics inside one. The exceptions are dialogs before the window opens, and the saves in `OnClose` and `WindowStateStore` described below.
+- `Window.Update` returns without waiting for the function.
+- **Changes the user makes are saved by one goroutine, in order**, so that a later save never lands before an earlier one.
+
+### Frequent events
+
+Received messages are queued and applied together, 50 ms after the first one arrives. That kept the UI responsive at 20,000 messages a second.
+
+| | Limit | When full |
+|---|---|---|
+| Queue | MQTT messages 5,000, scanned topics 5,000, UDP 500 | Drop the new ones |
+| History | MQTT messages 5,000, topics 500, UDP 500 | Drop the oldest |
+
+- State changes are never dropped. They wait in the same queue as the messages, so that their order holds.
+- Events of a connection the screen no longer has are ignored when applied: messages can arrive after a disconnect.
+- Keep the function that applies a batch separate from the goroutine and timer around it, so that tests call it directly.
+
+## Text input and editors
+
+`ui/editor` puts text that an IME is still composing into its `Buffer`; `ui.TextInput` does not change its value until the text is committed.
+
+- Watch both `State.Version()` and `State.Composing()`. Do not autosave or validate while composing.
+- Sending and the save on exit use the `Buffer` as it is, composing or not: what the user sees is what is used.
+
+## Startup
+
+In `main.go` and `app.go`: single-instance lock → data directory → logger → database → services → window.
+
+- What fails before the window opens is shown in a dialog, and the app exits with code 1. A GUI app has no console, so a log line alone reaches nobody.
+- MyGo's own files (`crash.log`) follow the paths set with `mygo.App.SetPath`, which must happen before `App.Run`.
+- The title of `mygo.Dialog` windows is the app's name; the `title` argument of `Dialog.Error` is the heading inside.
+
+## Shutdown
+
+Closing the window, `App.Quit()` and Ctrl+C all make `App.Run` return, and `app.close` cleans up after it: stop MQTT, UDP and HTTP, clear temp files, close the database.
+
+- **When Windows logs off, the process may end before `App.Run` returns.** Anything that must survive, such as a draft whose autosave is pending, is saved in the window's `OnClose`: queue it for the saving goroutine and wait until the queue is empty.
+- **The saving goroutine never waits for the main thread**, which is waiting for it in `OnClose`.
+- **After `App.Run` returns, functions passed to `Window.Update` never run.** Cleanup must not wait for one.
+- **Every wait in the cleanup has a limit.** The next launch waits for this process to exit, without a limit of its own, so a cleanup that hangs keeps the app from opening again.
+- Cleanup may be skipped altogether, so the next launch also clears old temp files.
+- MyGo does not handle Ctrl+C on Windows; `quitOnInterrupt` does.
