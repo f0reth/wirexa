@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/f0reth/Wirexa/internal/domain"
 	"github.com/f0reth/Wirexa/internal/infrastructure"
+	"github.com/f0reth/Wirexa/internal/infrastructure/store"
 )
 
 // ウィンドウの既定・最小サイズ。
@@ -24,7 +26,10 @@ const (
 // app は各層を組み立てたアプリ全体。window は main スレッドだけで触る。
 type app struct {
 	logger domain.Logger
+	store  *store.Store
 	window *mygo.Window
+	// outcome は DB をどう開いたか。
+	outcome store.Outcome
 }
 
 // newApp は保存先を決め、ウィンドウより先に要るものを作る。
@@ -46,7 +51,14 @@ func newApp() (*app, error) {
 		return nil, fmt.Errorf("failed to initialize the logger: %w", err)
 	}
 	logger.Info("app started", "source", "app", "version", mygo.App.Version())
-	return &app{logger: logger}, nil
+
+	st, outcome, err := store.Open(context.Background(), dir, logger)
+	if err != nil {
+		logger.Error("startup failed", "source", "app", "error", err)
+		return nil, err
+	}
+	mygo.App.SetWindowStateStore(windowStates{store: st})
+	return &app{logger: logger, store: st, outcome: outcome}, nil
 }
 
 // createDataDirs は base の下に v2 とログのディレクトリを作る。
@@ -61,14 +73,41 @@ func createDataDirs(base string) (dir, logs string, err error) {
 }
 
 func (a *app) openWindow() {
+	a.reportOutcome()
 	a.window = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Wirexa",
 		Width:     defaultWindowWidth,
 		Height:    defaultWindowHeight,
 		MinWidth:  minWindowWidth,
 		MinHeight: minWindowHeight,
+		StateKey:  "main",
 		Content:   ui.View(func() {}),
 	})
+}
+
+// reportOutcome は、保存データが前回のままでないことを知らせる。気付かずに使い続けると、残してあるファイルから
+// 戻す機会を失うので、ウィンドウを開く前に止める。
+func (a *app) reportOutcome() {
+	var message string
+	switch a.outcome {
+	case store.Opened:
+		return
+	case store.Restored:
+		message = "The saved data was damaged or missing, so it was restored from the copy made when Wirexa last started. Changes made after that are lost."
+	case store.Reset:
+		message = "The saved data was damaged and could not be restored, so Wirexa starts empty."
+	case store.VersionChanged:
+		message = "The saved data is from a different version of Wirexa, so Wirexa starts empty."
+	}
+	dir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		dir = err.Error()
+	}
+	if _, err := mygo.Dialog.Message(mygo.MessageOptions{
+		Type: mygo.MessageWarning, Message: message, Detail: "Any previous data file is kept in " + dir,
+	}); err != nil {
+		a.logger.Error("failed to show the data warning", "source", "app", "error", err)
+	}
 }
 
 // showWindow は二重に起動されたときに、開いているウィンドウを前面に出す。
@@ -84,6 +123,9 @@ func (a *app) showWindow() {
 
 // close はウィンドウが閉じた後の後始末をする。終わるまで次の起動が待たされるので、待つ処理には上限を付ける。
 func (a *app) close() {
+	if err := a.store.Close(); err != nil {
+		a.logger.Error("failed to close the database", "source", "app", "error", err)
+	}
 	a.logger.Info("app stopped", "source", "app")
 }
 

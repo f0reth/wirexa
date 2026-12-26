@@ -1,3 +1,4 @@
+// Package infrastructure は domain のポートの実装を置く。
 package infrastructure
 
 import (

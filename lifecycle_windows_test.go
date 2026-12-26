@@ -31,6 +31,8 @@ var (
 	windowProcessID = user32.NewProc("GetWindowThreadProcessId")
 	windowText      = user32.NewProc("GetWindowTextW")
 	isVisible       = user32.NewProc("IsWindowVisible")
+	windowRect      = user32.NewProc("GetWindowRect")
+	moveWindow      = user32.NewProc("MoveWindow")
 	isIconic        = user32.NewProc("IsIconic")
 	showWindow      = user32.NewProc("ShowWindow")
 	postMessage     = user32.NewProc("PostMessageW")
@@ -124,6 +126,15 @@ func readLog(t *testing.T, appData string) string {
 	return string(data)
 }
 
+func rectOf(t *testing.T, hwnd uintptr) [4]int32 {
+	t.Helper()
+	var rect [4]int32
+	if ok, _, err := windowRect.Call(hwnd, uintptr(unsafe.Pointer(&rect))); ok == 0 {
+		t.Fatal(err)
+	}
+	return rect
+}
+
 func TestLifecycle(t *testing.T) {
 	exe := buildApp(t)
 
@@ -177,6 +188,43 @@ func TestLifecycle(t *testing.T) {
 		again := launch(t, exe, data)
 		postMessage.Call(again.window(t, "Wirexa"), wmClose, 0, 0)
 		again.wantExit(t, 0)
+	})
+
+	t.Run("window state", func(t *testing.T) {
+		data := t.TempDir()
+		in := launch(t, exe, data)
+		hwnd := in.window(t, "Wirexa")
+		before := rectOf(t, hwnd)
+		moveWindow.Call(hwnd, uintptr(before[0]+30), uintptr(before[1]+20), uintptr(before[2]-before[0]-60), uintptr(before[3]-before[1]-40), 1)
+		want := rectOf(t, hwnd)
+		if want == before {
+			t.Fatal("動かせない")
+		}
+		postMessage.Call(hwnd, wmClose, 0, 0)
+		in.wantExit(t, 0)
+		in = launch(t, exe, data)
+		hwnd = in.window(t, "Wirexa")
+		if got := rectOf(t, hwnd); got != want {
+			t.Errorf("位置と大きさ %v, want %v", got, want)
+		}
+		postMessage.Call(hwnd, wmClose, 0, 0)
+		in.wantExit(t, 0)
+	})
+
+	t.Run("damaged data", func(t *testing.T) {
+		data := t.TempDir()
+		dir := filepath.Join(data, testAppName, "v2")
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "wirexa.db"), []byte(strings.Repeat("garbage ", 1000)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		in := launch(t, exe, data)
+		// 知らせるダイアログを閉じると、ウィンドウが開く。
+		postMessage.Call(in.window(t, testAppName), wmClose, 0, 0)
+		postMessage.Call(in.window(t, "Wirexa"), wmClose, 0, 0)
+		in.wantExit(t, 0)
 	})
 
 	t.Run("startup failure", func(t *testing.T) {
