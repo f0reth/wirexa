@@ -55,9 +55,9 @@ tasks:
       - golangci-lint fmt
 
   licenses:
-    desc: 依存パッケージのライセンス一覧を THIRD_PARTY_LICENSES.md にまとめる
+    desc: アプリに入るもののライセンスを THIRD_PARTY_LICENSES.md にまとめる (配布物に同梱する)
     cmds:
-      - go tool go-licenses report ./... --template licenses.tpl > THIRD_PARTY_LICENSES.md
+      - go tool go-licenses report . --ignore github.com/f0reth/Wirexa --template licenses.tpl > THIRD_PARTY_LICENSES.md
 
   test:
     desc: すべてのユニットテストを実行する

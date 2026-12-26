@@ -2,5 +2,6 @@
   "name": "Wirexa",
   "identifier": "com.f0reth.wirexa",
   "version": "0.1.0",
-  "out": "build"
+  "out": "build",
+  "resources": ["THIRD_PARTY_LICENSES.md"]
 }
