@@ -21,7 +21,7 @@
 | 移植元 | 移すもの |
 |---|---|
 | `domain/http/types.ts` | Go にない既定値と規則 |
-| `application/http/request.ts` | 行の操作、ボディ種別ごとの内容の保持、URL とパラメーターの同期、送信中に別のリクエストへ移ったときの結果の扱い、500 ms の自動保存 |
+| `application/http/request.ts` | 行の操作、ボディ種別ごとの内容の保持、送信中に別のリクエストへ移ったときの結果の扱い、500 ms の自動保存 |
 | `application/http/active-request.ts` | 開いているリクエストが移動・削除されたときの追従。ID は全体で一意なので、移動では何もしなくてよい |
 | `application/http/collections.ts` | ほとんど移さない。検索と変更の反映は DB の読み直しに変わる |
 | `sidebar/` のツリーと D&D | 「何をどこへ落としたか」を `Move` の引数に変える関数。長押しドラッグは移さない |

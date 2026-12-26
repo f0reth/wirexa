@@ -45,8 +45,8 @@ func (r *Request) Validate() error {
 	if !slices.Contains(Methods, r.Method) {
 		return &cmn.ValidationError{Field: "method", Message: r.Method}
 	}
-	if strings.TrimSpace(r.URL) == "" {
-		return &cmn.ValidationError{Field: "URL", Message: "enter a URL"}
+	if u, err := url.Parse(strings.TrimSpace(r.URL)); err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return &cmn.ValidationError{Field: "URL", Message: "use a form such as https://example.com/path"}
 	}
 	if r.Settings.ProxyMode == ProxyCustom {
 		if _, err := r.Settings.CustomProxy(); err != nil {

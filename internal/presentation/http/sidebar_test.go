@@ -362,6 +362,20 @@ func TestOpen_SwitchAndRestore(t *testing.T) {
 	})
 }
 
+// キーボードだけで、フォルダーを開いて中のリクエストを開ける。
+func TestOpen_ByKeyboard(t *testing.T) {
+	nodes := savedNodes("F1", "F1/a", "b")
+	nodes.nodes[0].Expanded = false
+	runWith(t, nodes, &fakeLast{}, func(x *screenTest) {
+		x.Focus("Saved requests")
+		for _, key := range []ui.Key{ui.KeyHome, ui.KeyRight, ui.KeyDown} {
+			x.Key(0, key)
+			x.Settle()
+		}
+		x.WantValue("URL", "http://a")
+	})
+}
+
 func TestOpen_IgnoresMissingLast(t *testing.T) {
 	for _, id := range []string{"x", "F1"} {
 		runWith(t, savedNodes("F1", "a"), &fakeLast{id: id}, func(x *screenTest) {
