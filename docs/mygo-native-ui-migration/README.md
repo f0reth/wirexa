@@ -52,7 +52,7 @@ Wails v2 + SolidJS の Wirexa を、MyGo の native UI (package `ui`) だけの�
 ### 0. 確認
 
 - [x] 0-1 未コミットの変更をコミットする
-- [ ] 0-2 [spikes.md](spikes.md) の S1〜S6 を確かめ、結論を書く。S1・S2 がだめなら、ここで UI か保存の選択を見直す
+- [x] 0-2 [spikes.md](spikes.md) の S1〜S6 を確かめ、結論を書く。すべて合格したので、UI と保存の選択は変えない
 
 ### 1. 土台
 
