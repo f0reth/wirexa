@@ -5,52 +5,42 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
-
-// ウィンドウの既定・最小サイズ。
-const (
-	defaultWindowWidth  = 1280
-	defaultWindowHeight = 800
-	minWindowWidth      = 800
-	minWindowHeight     = 600
-)
-
-// useV2Dir は保存先をユーザーデータの下の v2 にする。その外には Wails 版のデータがあるので触れない。
-func useV2Dir() error {
-	base, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		return fmt.Errorf("failed to get the user data directory: %w", err)
-	}
-	dir := filepath.Join(base, "v2")
-	logs := filepath.Join(dir, "logs")
-	if err := os.MkdirAll(logs, 0o750); err != nil {
-		return fmt.Errorf("failed to create the user data directory: %w", err)
-	}
-	mygo.App.SetPath(mygo.PathUserData, dir)
-	// PathLogs は PathUserData の変更に付いてこない。MyGo はここに crash.log を書く。
-	mygo.App.SetPath(mygo.PathLogs, logs)
-	return nil
-}
 
 func main() {
-	if err := useV2Dir(); err != nil {
-		log.Fatal(err)
+	if !mygo.App.RequestSingleInstanceLock() {
+		return // 起動済みのアプリがウィンドウを前面に出す
 	}
+	if err := run(); err != nil {
+		log.Printf("wirexa: %v", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	a, err := newApp()
+	if err != nil {
+		return reportStartupFailure(err)
+	}
+	// ログオフのときは Run が戻る前にプロセスが終わり得る。必ず残すものは、ここではなくウィンドウの OnClose で保存する。
+	defer a.close()
+	mygo.App.OnSecondInstance(func([]string, string) { a.showWindow() })
+	mygo.App.WhenReady(a.openWindow)
+	quitOnInterrupt()
+	return mygo.App.Run()
+}
+
+// reportStartupFailure は起動できない理由をダイアログで知らせ、閉じられたら cause を返す。
+// GUI アプリにはコンソールがないので、ログに書くだけでは伝わらない。
+func reportStartupFailure(cause error) error {
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Wirexa",
-			Width:     defaultWindowWidth,
-			Height:    defaultWindowHeight,
-			MinWidth:  minWindowWidth,
-			MinHeight: minWindowHeight,
-			Content:   ui.View(func() {}),
-		})
+		mygo.Dialog.Error("Wirexa could not be started", cause.Error())
+		mygo.App.Quit()
 	})
 	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("%w (and the dialog failed: %w)", cause, err)
 	}
+	return cause
 }

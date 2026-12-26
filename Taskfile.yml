@@ -29,6 +29,11 @@ tasks:
     cmds:
       - go test -race ./...
 
+  go:test:window:
+    desc: 本物のウィンドウで起動と終了を確かめる (Windows。画面にウィンドウが出る)
+    cmds:
+      - go test -count=1 -tags window -run TestLifecycle .
+
   go:vet:
     desc: go vet とネイティブ UI の検査を実行する
     cmds:

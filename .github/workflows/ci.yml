@@ -50,4 +50,6 @@ jobs:
 
       - run: go test ./...
 
+      - run: go test -tags window -run TestLifecycle -v .
+
       - run: go tool mygo build
