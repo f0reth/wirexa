@@ -69,7 +69,7 @@ Wails v2 + SolidJS の Wirexa を、MyGo の native UI (package `ui`) だけの�
 ### 2〜4. プロトコル
 
 - [x] 2 UDP ([udp.md](udp.md))。保存・イベント・view テストの型をここで固める
-- [ ] 3 MQTT ([mqtt.md](mqtt.md))
+- [x] 3 MQTT ([mqtt.md](mqtt.md))
 - [ ] 4 HTTP ([http.md](http.md))
 
 ### 5. 仕上げ
