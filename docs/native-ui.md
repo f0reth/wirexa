@@ -28,6 +28,7 @@ A view runs **once**, on the main thread, and makes elements that last. What cha
 - `Screen` has `Sidebar()` and `Main()`, which `Shell` places. Each part of it (a form, a list) is a struct of its own with its signals and its view.
 - The package declares the interfaces it needs from the services. `app.go` passes the services in. A service that reports events is made by a function given to `New`, which passes it the event sink.
 - `New` takes two runners: `async.Go` for network work and the `serial.Queue` for the database.
+- **A list of stored items is a `saved.List[T]`** (`presentation/saved/`): it loads, selects, reorders and deletes. What is special to a screen (the edit dialog, what a selection does) stays in the screen.
 - **A change to stored items returns the whole list after the change**, and the screen shows that list. The screen does not edit its own copy.
 - **Forms do not repeat the validation of the services.** They send what was typed (a port that is not a number becomes 0) and show the error. What was typed stays, and a dialog stays open.
 - Enter submits even while the button is disabled, so the handler itself returns when the work is already running.

@@ -10,6 +10,7 @@ import (
 
 	domain "github.com/f0reth/Wirexa/internal/domain/udp"
 	"github.com/f0reth/Wirexa/internal/presentation/async"
+	"github.com/f0reth/Wirexa/internal/presentation/saved"
 )
 
 // sendTab は送信のタブの番号。
@@ -45,7 +46,7 @@ type Screen struct {
 
 // New は Screen を作る。listen は、待ち受けの出来事を events に知らせる Listener を作る。
 // runner は送信と待ち受けの操作を実行し、saver は送信先の読み書きを頼まれた順に実行する。
-func New(sender Sender, listen func(events domain.Events) Listener, targets Targets, runner, saver async.Runner) *Screen {
+func New(sender Sender, listen func(events domain.Events) Listener, targets saved.Store[domain.Target], runner, saver async.Runner) *Screen {
 	sc := &Screen{runner: runner, tab: ui.NewSignal(sendTab)}
 	sc.send = newSendForm(sc, sender)
 	sc.listen = newListenForm(sc)

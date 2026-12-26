@@ -65,146 +65,138 @@ var (
 	gamma = domain.Target{ID: "c", Host: "10.0.0.3", Port: 9003} // 名前なし
 )
 
-func saved() *fakeTargets { return &fakeTargets{items: []domain.Target{alpha, beta, gamma}} }
+func threeTargets() *fakeTargets { return &fakeTargets{items: []domain.Target{alpha, beta, gamma}} }
 
 func (x *screenTest) wantItems(want ...domain.Target) {
-	x.t.Helper()
+	x.T.Helper()
 	if !slices.Equal(x.targets.items, want) {
-		x.t.Errorf("保存 %+v\nwant %+v", x.targets.items, want)
-	}
-}
-
-func (x *screenTest) wantDialog(name string, open bool) {
-	x.t.Helper()
-	x.Advance(time.Second) // 閉じる動きを終わらせる
-	if _, ok := x.AccessNamed(name); ok != open {
-		x.t.Errorf("%q のダイアログが開いている = %t", name, ok)
+		x.T.Errorf("保存 %+v\nwant %+v", x.targets.items, want)
 	}
 }
 
 func TestTargets_Create(t *testing.T) {
 	run(t, func(x *screenTest) {
-		x.want("No targets yet")
-		x.click("New Target")
-		x.fill("Name", "Device A")
-		x.fill("Host", "192.168.0.10")
-		x.fill("Port", "5000")
-		x.click("Save")
-		x.wantDialog("Save", false)
-		x.want("Device A", "192.168.0.10:5000")
-		x.wantNot("No targets yet")
+		x.Want("No targets yet")
+		x.Click("New Target")
+		x.Fill("Name", "Device A")
+		x.Fill("Host", "192.168.0.10")
+		x.Fill("Port", "5000")
+		x.Click("Save")
+		x.WantDialog("Save", false)
+		x.Want("Device A", "192.168.0.10:5000")
+		x.WantNot("No targets yet")
 		x.wantItems(domain.Target{ID: "new-0", Name: "Device A", Host: "192.168.0.10", Port: 5000})
 	})
 }
 
 func TestTargets_InvalidInputKeepsDialog(t *testing.T) {
 	run(t, func(x *screenTest) {
-		x.click("New Target")
-		x.fill("Name", "Bad")
-		x.fill("Port", "9000")
-		x.click("Save")
-		x.want("Failed to save target", "invalid host: is required")
-		x.fill("Host", "127.0.0.1")
-		x.fill("Port", "0")
-		x.click("Save")
-		x.want("invalid port: must be 1-65535")
-		x.wantDialog("Save", true)
-		x.wantValue("Name", "Bad")
+		x.Click("New Target")
+		x.Fill("Name", "Bad")
+		x.Fill("Port", "9000")
+		x.Click("Save")
+		x.Want("Failed to save target", "invalid host: is required")
+		x.Fill("Host", "127.0.0.1")
+		x.Fill("Port", "0")
+		x.Click("Save")
+		x.Want("invalid port: must be 1-65535")
+		x.WantDialog("Save", true)
+		x.WantValue("Name", "Bad")
 		x.wantItems()
-		x.fill("Port", "1")
+		x.Fill("Port", "1")
 		x.Key(0, ui.KeyEnter) // 直して、Enter でも保存できる。
-		x.settle()
-		x.wantDialog("Save", false)
-		x.want("127.0.0.1:1")
+		x.Settle()
+		x.WantDialog("Save", false)
+		x.Want("127.0.0.1:1")
 	})
 }
 
 func TestTargets_EditKeepsIDAndUpdatesForm(t *testing.T) {
-	runWith(t, saved(), func(x *screenTest) {
-		x.click("Alpha")
-		x.click("Edit target Alpha")
-		x.want("Edit Target")
-		x.wantValue("Name", "Alpha")
-		x.wantValue("Port", "9001")
-		x.fill("Host", "10.0.0.5")
-		x.fill("Port", "7000")
-		x.click("Save")
-		x.wantDialog("Save", false)
-		x.want("10.0.0.5:7000")
+	runWith(t, threeTargets(), func(x *screenTest) {
+		x.Click("Alpha")
+		x.Click("Edit target Alpha")
+		x.Want("Edit Target")
+		x.WantValue("Name", "Alpha")
+		x.WantValue("Port", "9001")
+		x.Fill("Host", "10.0.0.5")
+		x.Fill("Port", "7000")
+		x.Click("Save")
+		x.WantDialog("Save", false)
+		x.Want("10.0.0.5:7000")
 		edited := domain.Target{ID: "a", Name: "Alpha", Host: "10.0.0.5", Port: 7000}
 		x.wantItems(edited, beta, gamma)
-		x.wantValue("Host", "10.0.0.5") // 選んである送信先なので、フォームも変わる。
+		x.WantValue("Host", "10.0.0.5") // 選んである送信先なので、フォームも変わる。
 
-		x.click("Edit target Beta")
-		x.fill("Port", "1")
-		x.click("Save")
-		x.wantDialog("Save", false)
-		x.wantValue("Port", "7000") // 選んでいない送信先では変わらない。
+		x.Click("Edit target Beta")
+		x.Fill("Port", "1")
+		x.Click("Save")
+		x.WantDialog("Save", false)
+		x.WantValue("Port", "7000") // 選んでいない送信先では変わらない。
 	})
 }
 
 // 保存を待つ間に閉じて開いた別のダイアログを、前の保存が閉じない。
 func TestTargets_SaveFinishesAfterDialogClosed(t *testing.T) {
-	runWith(t, saved(), func(x *screenTest) {
+	runWith(t, threeTargets(), func(x *screenTest) {
 		x.targets.block = make(chan struct{})
-		x.click("Edit target Alpha")
-		x.click("Save")
-		if !x.access("Save").Disabled {
+		x.Click("Edit target Alpha")
+		x.Click("Save")
+		if !x.Access("Save").Disabled {
 			t.Error("保存中に押せる")
 		}
-		x.click("Cancel")
+		x.Click("Cancel")
 		x.Advance(time.Second)
-		x.click("Edit target Beta")
+		x.Click("Edit target Beta")
 		close(x.targets.block)
-		x.settle()
-		x.wantDialog("Save", true)
-		x.wantValue("Name", "Beta")
+		x.Settle()
+		x.WantDialog("Save", true)
+		x.WantValue("Name", "Beta")
 	})
 }
 
 func TestTargets_Delete(t *testing.T) {
-	runWith(t, saved(), func(x *screenTest) {
-		x.click("Delete target Alpha")
-		x.want("“Alpha” will be deleted")
-		x.click("Cancel")
-		x.wantDialog("Cancel", false)
+	runWith(t, threeTargets(), func(x *screenTest) {
+		x.Click("Delete target Alpha")
+		x.Want("“Alpha” will be deleted")
+		x.Click("Cancel")
+		x.WantDialog("Cancel", false)
 		x.wantItems(alpha, beta, gamma)
 
-		x.click("Delete target Alpha")
-		x.click("Delete")
-		x.wantDialog("Cancel", false)
+		x.Click("Delete target Alpha")
+		x.Click("Delete")
+		x.WantDialog("Cancel", false)
 		x.wantItems(beta, gamma)
-		x.wantNot("127.0.0.1:9001")
+		x.WantNot("127.0.0.1:9001")
 
 		x.targets.err = errors.New("disk is full")
-		x.click("Delete target Beta")
-		x.click("Delete")
-		x.want("Failed to delete target", "disk is full", "10.0.0.2:9002")
+		x.Click("Delete target Beta")
+		x.Click("Delete")
+		x.Want("Failed to delete target", "disk is full", "10.0.0.2:9002")
 	})
 }
 
 func TestTargets_SelectFillsForm(t *testing.T) {
-	runWith(t, saved(), func(x *screenTest) {
-		x.click("Listen")
-		x.click("Beta")
-		x.wantValue("Host", "10.0.0.2") // 送信のタブに切り替わる。
-		x.wantValue("Port", "9002")
+	runWith(t, threeTargets(), func(x *screenTest) {
+		x.Click("Listen")
+		x.Click("Beta")
+		x.WantValue("Host", "10.0.0.2") // 送信のタブに切り替わる。
+		x.WantValue("Port", "9002")
 		x.Key(0, ui.KeyDown)
-		x.settle()
-		x.wantValue("Host", "10.0.0.3")
+		x.Settle()
+		x.WantValue("Host", "10.0.0.3")
 
 		// 書き換えた後に同じ行を押すと、入れ直せる。
-		x.fill("Host", "example")
-		x.settle()
-		x.wantValue("Host", "example")
-		x.wantValue("Port", "9003")
-		x.click("10.0.0.3:9003")
-		x.wantValue("Host", "10.0.0.3")
+		x.Fill("Host", "example")
+		x.Settle()
+		x.WantValue("Host", "example")
+		x.WantValue("Port", "9003")
+		x.Click("10.0.0.3:9003")
+		x.WantValue("Host", "10.0.0.3")
 	})
 }
 
 func TestTargets_Reorder(t *testing.T) {
-	runWith(t, saved(), func(x *screenTest) {
+	runWith(t, threeTargets(), func(x *screenTest) {
 		center := func(text string) ui.Rect {
 			box, ok := x.Find(text)
 			if !ok {
@@ -215,7 +207,7 @@ func TestTargets_Reorder(t *testing.T) {
 		drag := func(from string, to ui.Point) {
 			box := center(from)
 			x.Drag(ui.Point{X: box.X + 5, Y: box.Y + box.H/2}, to)
-			x.settle()
+			x.Settle()
 		}
 		a, b, c := center("Alpha"), center("Beta"), center("10.0.0.3:9003")
 		drag("Beta", ui.Point{X: a.X + 5, Y: a.Y - 4})
@@ -228,9 +220,9 @@ func TestTargets_Reorder(t *testing.T) {
 }
 
 func TestTargets_LoadFailure(t *testing.T) {
-	targets := saved()
+	targets := threeTargets()
 	targets.err = errors.New("database is locked")
 	runWith(t, targets, func(x *screenTest) {
-		x.want("Failed to load targets", "database is locked", "No targets yet")
+		x.Want("Failed to load targets", "database is locked", "No targets yet")
 	})
 }
