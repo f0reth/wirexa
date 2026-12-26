@@ -1,0 +1,6 @@
+{
+  "name": "Wirexa Spike Stream",
+  "identifier": "com.f0reth.wirexa.spike.stream",
+  "version": "0.1.0",
+  "out": "build"
+}
