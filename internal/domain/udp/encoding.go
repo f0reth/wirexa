@@ -10,24 +10,27 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	cmn "github.com/f0reth/Wirexa/internal/domain"
 )
 
-// FormatPayload は受信したバイト列を、エンコーディングに従って表示用の文字列にする。
+// IsBinary は、受信したバイト列を 16 進で扱うかを返す。文字として読めないものは、どのエンコーディングでも 16 進にする。
+func IsBinary(data []byte, encoding PayloadEncoding) bool {
+	return encoding == EncodingFixed || !utf8.Valid(data)
+}
+
+// FormatPayload は受信したバイト列を文字列にする。JSON は整形し、IsBinary なら区切りのない 16 進にする。
 func FormatPayload(data []byte, encoding PayloadEncoding) string {
-	switch encoding {
-	case EncodingFixed:
+	if IsBinary(data, encoding) {
 		return hex.EncodeToString(data)
-	case EncodingJSON:
-		formatted, err := jsontext.AppendFormat(nil, data, jsontext.WithIndent("  "))
-		if err != nil {
-			return string(data)
-		}
-		return string(formatted)
-	default:
-		return string(data)
 	}
+	if encoding == EncodingJSON {
+		if formatted, err := jsontext.AppendFormat(nil, data, jsontext.WithIndent("  ")); err == nil {
+			return string(formatted)
+		}
+	}
+	return string(data)
 }
 
 // encodeText は text か json の入力をバイト列にする。

@@ -517,10 +517,10 @@ func TestFormatPayload(t *testing.T) {
 			want:     "abcd",
 		},
 		{
-			name:     "unknown encoding falls back to text",
-			data:     []byte("data"),
-			encoding: "unknown",
-			want:     "data",
+			name:     "text that is not UTF-8 becomes hex",
+			data:     []byte("a\xff"),
+			encoding: EncodingText,
+			want:     "61ff",
 		},
 		{
 			name:     "empty bytes",

@@ -20,7 +20,7 @@
 - [x] 2-3 `feat(udp)`: 入力の検証と送信の組み立て。`application/udp/field-validation.ts`、`send.ts`、`domain/udp/types.ts` のうち Go にない規則
 - [x] 2-4 `feat(ui)`: まとめて反映する仕組みと受信履歴 ([design.md](design.md#イベント-サービス--画面))。MQTT でも使う。非同期呼び出しと失敗の通知の型も決める
 - [x] 2-5 `feat(udp)`: 送信フォームと待ち受けフォーム
-- [ ] 2-6 `feat(udp)`: 受信ログ (`ui.List`) と 16 進表示の部品 (HTTP でも使う)
+- [x] 2-6 `feat(udp)`: 受信ログ (`ui.List`) と 16 進表示 (標準の `hex.Dump`。HTTP でも使う)
 - [ ] 2-7 `feat(udp)`: ターゲットのサイドバー (作成、名前の変更、削除、`Reorder` による並べ替え)
 - [ ] 2-8 `docs`: 固まった型を `docs/native-ui.md` に書く
 

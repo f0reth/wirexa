@@ -353,3 +353,96 @@ func TestListen_HistoryIsCapped(t *testing.T) {
 		x.want(fmt.Sprintf("Received (%d), 10 dropped", maxHistory))
 	})
 }
+
+func (x *screenTest) top(text string) float32 {
+	x.t.Helper()
+	box, ok := x.Find(text)
+	if !ok {
+		x.t.Fatalf("%q が見えない: %q", text, x.Texts())
+	}
+	return box.Y
+}
+
+func TestListen_NewestFirstAndClear(t *testing.T) {
+	run(t, func(x *screenTest) {
+		x.listening("9100")
+		x.want("No messages received yet")
+		x.receive("first", "second")
+		x.receive("third")
+		x.wantNot("No messages received yet")
+		x.want("127.0.0.1:50000", "5 bytes")
+		if a, b, c := x.top("third"), x.top("second"), x.top("first"); a >= b || b >= c {
+			t.Errorf("新しい順でない: %v %v %v", a, b, c)
+		}
+		x.click("Clear")
+		x.want("Received (0)", "No messages received yet", "Listening :9100 (text)")
+		x.receive("after")
+		x.want("Received (1)", "after")
+	})
+}
+
+// 上端では新着が見え、下を読んでいる間は新着で行が動かない。
+func TestListen_ScrollPosition(t *testing.T) {
+	run(t, func(x *screenTest) {
+		x.listening("9100")
+		for i := range 40 {
+			x.receive(fmt.Sprintf("old-%02d", i))
+		}
+		x.receive("newest")
+		x.top("newest")
+
+		x.Scroll(ui.Point{X: 400, Y: 500}, 0, 600)
+		x.Advance(time.Second)
+		x.wantNot("newest")
+		before := x.top("old-25")
+		x.receive("a", "b", "c")
+		if after := x.top("old-25"); after != before {
+			t.Errorf("読んでいる行が動いた: %v → %v", before, after)
+		}
+		x.Scroll(ui.Point{X: 400, Y: 500}, 0, -5000)
+		x.Advance(time.Second)
+		x.receive("latest")
+		x.top("latest")
+	})
+}
+
+func TestListen_Copy(t *testing.T) {
+	run(t, func(x *screenTest) {
+		x.listening("9100")
+		x.receive("payload")
+		x.click("Copy")
+		x.want("Copied")
+		if got := x.Clipboard(); got != "payload" {
+			t.Errorf("clipboard %q", got)
+		}
+		x.FailClipboard(errors.New("clipboard is busy"))
+		x.click("Copy")
+		x.want("Failed to copy", "clipboard is busy")
+	})
+}
+
+func TestShownText(t *testing.T) {
+	long := strings.Repeat("あ", maxShown) // 1 文字 3 バイトなので、上限が文字の途中に来る。
+	for _, tt := range []struct {
+		name     string
+		encoding domain.PayloadEncoding
+		data     string
+		want     string
+		cut      bool
+	}{
+		{"text", domain.EncodingText, "a\nb", "a\nb", false},
+		{"json", domain.EncodingJSON, `{"a":1}`, "{\n  \"a\": 1\n}", false},
+		{"fixed", domain.EncodingFixed, "AB", "00000000  41 42                                             |AB|", false},
+		{"文字でない text", domain.EncodingText, "\xff", "00000000  ff                                                |.|", false},
+		{"上限ちょうど", domain.EncodingText, long[:maxShown/3*3], long[:maxShown/3*3], false},
+		{"長い text", domain.EncodingText, long, long[:maxShown/3*3], true},
+	} {
+		got, cut := shownText(domain.Message{Encoding: tt.encoding, Data: []byte(tt.data)})
+		if got != tt.want || cut != tt.cut {
+			t.Errorf("%s: %d bytes %t, want %d %t", tt.name, len(got), cut, len(tt.want), tt.cut)
+		}
+	}
+	if got, cut := shownText(domain.Message{Encoding: domain.EncodingFixed, Data: make([]byte, 65507)}); !cut || strings.Count(got, "\n") != maxShown/16-1 {
+		t.Errorf("長い 16 進: %d 行, %t", strings.Count(got, "\n")+1, cut)
+	}
+}

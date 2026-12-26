@@ -44,7 +44,10 @@ type listenForm struct {
 	active   *ui.Signal[session]
 	busy     *ui.Signal[bool] // 開始か停止の途中
 	problem  *ui.Signal[string]
-	history  *ui.Signal[[]domain.Message] // 新しい順
+	history  *ui.Signal[[]entry] // 新しい順
+	lastID   int
+	list     *ui.ListElement[entry, int]
+	atTop    *ui.Signal[bool] // 履歴の上端を見ている
 	dropped  *ui.Signal[int]
 }
 
@@ -56,7 +59,8 @@ func newListenForm(sc *Screen) *listenForm {
 		active:   ui.NewSignal(session{}),
 		busy:     ui.NewSignal(false),
 		problem:  ui.NewSignal(""),
-		history:  ui.NewSignalFunc([]domain.Message(nil), nil),
+		history:  ui.NewSignalFunc([]entry(nil), nil),
+		atTop:    ui.NewSignal(true),
 		dropped:  ui.NewSignal(0),
 	}
 	f.queue = async.NewQueue(maxQueued, func(fn func()) { sc.c.Post(fn) }, f.apply)
@@ -72,11 +76,12 @@ func (f *listenForm) ListenFailed(port int, err error) {
 }
 
 func (f *listenForm) apply(events []event, dropped int) {
-	var messages []domain.Message
+	var added []entry
 	for i := range events {
 		e := &events[i]
 		if e.failure == nil {
-			messages = append(messages, e.message)
+			f.lastID++
+			added = append(added, entry{Message: e.message, id: f.lastID})
 			continue
 		}
 		if f.active.Peek().port == e.port {
@@ -84,8 +89,13 @@ func (f *listenForm) apply(events []event, dropped int) {
 		}
 		f.fail(fmt.Sprintf("Stopped listening on port %d", e.port), e.failure)
 	}
-	if len(messages) > 0 {
-		f.history.Set(async.Prepend(f.history.Peek(), messages, maxHistory))
+	if len(added) > 0 {
+		if f.list != nil {
+			// 上端を見ている間は新着を見せ、下を読んでいる間は読んでいる行を動かさない。
+			first, _ := f.list.Visible()
+			f.atTop.Set(first == 0)
+		}
+		f.history.Set(async.Prepend(f.history.Peek(), added, maxHistory))
 	}
 	f.dropped.Set(f.dropped.Peek() + dropped)
 }
@@ -122,16 +132,6 @@ func (f *listenForm) view() {
 		})
 	})
 	f.logView()
-}
-
-func (f *listenForm) logView() {
-	ui.Text(func() string {
-		title := fmt.Sprintf("Received (%d)", len(f.history.Get()))
-		if n := f.dropped.Get(); n > 0 {
-			title += fmt.Sprintf(", %d dropped", n)
-		}
-		return title
-	})
 }
 
 func (f *listenForm) start() {
