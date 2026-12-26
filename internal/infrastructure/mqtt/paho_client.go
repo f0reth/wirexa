@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	pahomqtt "github.com/eclipse/paho.mqtt.golang"
@@ -164,8 +165,13 @@ func NewPahoClientFactory(cfg MQTTClientConfig) domain.BrokerClientFactory {
 		// OnConnect ハンドラが p を参照できるよう、pahoClient を先に作ってから client を生成する。
 		dialing, stopDial := context.WithCancel(context.Background())
 		p := &pahoClient{tokenTimeout: cfg.tokenTimeout(), stopDial: stopDial}
-		// paho は接続試行を中断する手段を持たない。dial に渡せるのは Dialer だけなので、Cancel で止める。ws と wss には効かない。
-		opts.SetDialer(&net.Dialer{Timeout: cfg.connectTimeout(), Cancel: dialing.Done()}) //nolint:staticcheck // paho は DialContext を呼ばない
+		// paho は接続試行を中断する手段を持たない。dial に渡せるのは Dialer だけなので、これで止める。ws と wss には効かない。
+		opts.SetDialer(&net.Dialer{
+			Timeout: cfg.connectTimeout(),
+			Cancel:  dialing.Done(), //nolint:staticcheck // paho は DialContext を呼ばない
+			// Cancel は別の goroutine で見られるので、止めた後に始めた dial がすぐつながると間に合わない。
+			Control: func(string, string, syscall.RawConn) error { return dialing.Err() },
+		})
 		opts.SetOnConnectHandler(func(_ pahomqtt.Client) {
 			if p.aborting.Load() {
 				return
