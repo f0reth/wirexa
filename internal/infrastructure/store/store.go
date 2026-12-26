@@ -28,7 +28,7 @@ const (
 )
 
 // schemaVersion はスキーマの版。schema を変えたら増やす。データは移行しない。
-const schemaVersion = 2
+const schemaVersion = 3
 
 // openOptions の待ち時間は、ほかのツールが DB をロックしているときに起動を待つ長さになる。
 var openOptions = sqlite.OpenOptions{BusyTimeout: time.Second}
@@ -41,6 +41,27 @@ var schema = []string{
 		name     TEXT NOT NULL,
 		host     TEXT NOT NULL,
 		port     INTEGER NOT NULL
+	) STRICT`,
+	`CREATE TABLE mqtt_profile (
+		id        TEXT PRIMARY KEY,
+		position  INTEGER NOT NULL,
+		name      TEXT NOT NULL,
+		scheme    TEXT NOT NULL,
+		host      TEXT NOT NULL,
+		port      INTEGER NOT NULL,
+		client_id TEXT NOT NULL,
+		username  TEXT NOT NULL,
+		password  TEXT NOT NULL,
+		use_tls   INTEGER NOT NULL
+	) STRICT`,
+	`CREATE TABLE mqtt_preset (
+		id       TEXT PRIMARY KEY,
+		position INTEGER NOT NULL,
+		name     TEXT NOT NULL,
+		topic    TEXT NOT NULL,
+		payload  TEXT NOT NULL,
+		qos      INTEGER NOT NULL,
+		retain   INTEGER NOT NULL
 	) STRICT`,
 }
 

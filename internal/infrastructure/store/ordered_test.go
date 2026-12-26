@@ -2,10 +2,13 @@ package store
 
 import (
 	"errors"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/f0reth/Wirexa/internal/domain"
+	mqttdomain "github.com/f0reth/Wirexa/internal/domain/mqtt"
 	udpdomain "github.com/f0reth/Wirexa/internal/domain/udp"
 )
 
@@ -70,6 +73,53 @@ func TestUDPTargets(t *testing.T) {
 	must(st.Close())
 	repo = mustOpen(t, dir, Opened).UDPTargets()
 	want(c, b, a)
+}
+
+// 表ごとに、すべての項目が元のまま読み戻せる。項目ごとに違う値にして、列の取り違えも見つける。
+func TestOrdered_RoundTrip(t *testing.T) {
+	st := mustOpen(t, t.TempDir(), Opened)
+	roundTrip(t, st.UDPTargets(), udpdomain.Target{ID: "1", Name: "2", Host: "3", Port: 4})
+	roundTrip(t, st.MQTTProfiles(), mqttdomain.Profile{
+		ID: "1", Name: "2", Scheme: "3", Host: "4", Port: 5, ClientID: "6", Username: "7", Password: "8", UseTLS: true,
+	})
+	roundTrip(t, st.MQTTPresets(), mqttdomain.Preset{ID: "1", Name: "2", Topic: "3", Payload: "4\n", QoS: 2, Retain: true})
+}
+
+func roundTrip[T comparable](t *testing.T, repo *Ordered[T], full T) {
+	t.Helper()
+	for i, v := 0, reflect.ValueOf(full); i < v.NumField(); i++ {
+		if v.Field(i).IsZero() {
+			t.Errorf("%T.%s を埋めていない", full, v.Type().Field(i).Name)
+		}
+	}
+	// 列と項目の対応がずれていても読み書きの両方でずれるので、往復だけでは分からない。
+	fields, item := repo.fields(&full), reflect.ValueOf(&full).Elem()
+	if len(fields) != item.NumField() || len(repo.columns) != len(fields) {
+		t.Fatalf("%T: 項目 %d、列 %d", full, item.NumField(), len(repo.columns))
+	}
+	for i, column := range repo.columns {
+		name := strings.ReplaceAll(column, "_", "")
+		field := item.FieldByNameFunc(func(s string) bool { return strings.EqualFold(s, name) })
+		if !field.IsValid() || field.Addr().Interface() != fields[i] {
+			t.Errorf("%T: 列 %s が別の項目に対応している", full, column)
+		}
+	}
+	if err := repo.Add(t.Context(), full); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.List(t.Context()); err != nil || !slices.Equal(got, []T{full}) {
+		t.Errorf("追加: %+v %v, want %+v", got, err, full)
+	}
+	empty := *new(T)
+	*repo.fields(&empty)[0].(*string) = "1"
+	for _, item := range []T{empty, full} {
+		if err := repo.Update(t.Context(), item); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := repo.List(t.Context()); err != nil || !slices.Equal(got, []T{item}) {
+			t.Errorf("変更: %+v %v, want %+v", got, err, item)
+		}
+	}
 }
 
 func TestMoveBefore(t *testing.T) {
