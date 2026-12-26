@@ -5,6 +5,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/f0reth/Wirexa/internal/presentation/async"
 	"github.com/f0reth/Wirexa/internal/presentation/widgets"
 )
 
@@ -41,11 +42,6 @@ type Theme interface {
 	Save(dark bool) error
 }
 
-// Saver は保存の処理を、main スレッドの外で頼まれた順に実行する。
-type Saver interface {
-	Do(job func())
-}
-
 // screen は 1 つのプロトコルの画面。
 type screen struct {
 	icon    *ui.SVG
@@ -57,15 +53,15 @@ type screen struct {
 // Shell はウィンドウ全体の枠。プロトコルを切り替えるバー、サイドバー、本体を並べる。
 type Shell struct {
 	theme         Theme
-	saver         Saver
+	saver         async.Runner
 	active        *ui.Signal[int]
 	sidebarHidden *ui.Signal[bool]
 	sidebarWidth  *ui.Signal[float32]
 	screens       []screen
 }
 
-// NewShell は Shell を作る。
-func NewShell(theme Theme, saver Saver) *Shell {
+// NewShell は Shell を作る。saver は保存を、頼まれた順に実行する。
+func NewShell(theme Theme, saver async.Runner) *Shell {
 	return &Shell{
 		theme:         theme,
 		saver:         saver,
@@ -150,9 +146,9 @@ func (sh *Shell) themeButton() {
 
 func (sh *Shell) setDark(c *ui.Context, dark bool) {
 	sh.theme.Apply(dark)
-	sh.saver.Do(func() {
-		if err := sh.theme.Save(dark); err != nil {
-			c.Post(func() { widgets.NotifyError(c, "Failed to save the theme", err) })
+	async.Run(c, sh.saver, func() (struct{}, error) { return struct{}{}, sh.theme.Save(dark) }, func(_ struct{}, err error) {
+		if err != nil {
+			widgets.NotifyError(c, "Failed to save the theme", err)
 		}
 	})
 }

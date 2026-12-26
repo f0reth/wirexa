@@ -24,22 +24,23 @@ A view runs **once**, on the main thread, and makes elements that last. What cha
 ## Goroutines and the main thread
 
 - **Signals are touched on the main thread only**: in views, handlers and functions run by `Window.Update`, `Context.Post` or `Context.After`. That is why presentation has no locks.
-- **Never block the main thread.** Network, files, the database and `mygo.Dialog.*` (which waits for the user) run in a goroutine that posts the result back. Take the context with `ui.Current()` before starting the goroutine; it panics inside one. The exceptions are dialogs before the window opens, and the saves in `OnClose` and `WindowStateStore` described below.
+- **Never block the main thread.** Network, files, the database and `mygo.Dialog.*` (which waits for the user) run in a goroutine that posts the result back. Use `async.Run`, with the `serial.Queue` for saves and `async.Go` for what may run side by side. Take the context with `ui.Current()` before starting the goroutine; it panics inside one. The exceptions are dialogs before the window opens, and the saves in `OnClose` and `WindowStateStore` described below.
 - `Window.Update` returns without waiting for the function.
-- **Changes the user makes are saved through the one `serial.Queue`** (`Saver` in presentation), in order, so that a later save never lands before an earlier one.
+- **Changes the user makes are saved through the one `serial.Queue`**, in order, so that a later save never lands before an earlier one.
 
 ### Frequent events
 
-Received messages are queued and applied together, 50 ms after the first one arrives. That kept the UI responsive at 20,000 messages a second.
+Received messages go through an `async.Queue` and are applied together, 50 ms after the first one arrives. That kept the UI responsive at 20,000 messages a second.
 
 | | Limit | When full |
 |---|---|---|
 | Queue | MQTT messages 5,000, scanned topics 5,000, UDP 500 | Drop the new ones |
 | History | MQTT messages 5,000, topics 500, UDP 500 | Drop the oldest |
 
-- State changes are never dropped. They wait in the same queue as the messages, so that their order holds.
+- State changes are never dropped (`PushAlways`). They wait in the same queue as the messages, so that their order holds.
 - Events of a connection the screen no longer has are ignored when applied: messages can arrive after a disconnect.
-- Keep the function that applies a batch separate from the goroutine and timer around it, so that tests call it directly.
+- The screen is told how many were dropped, and says so.
+- Tests run in `testing/synctest`, where the 50 ms pass at once.
 
 ## Text input and editors
 
